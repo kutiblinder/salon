@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import type { PoolClient } from 'pg';
 import { writeAudit } from '../audit';
-import { dropUserSessions, removeStaffLogin } from '../staff-account';
+import { dropUserSessions, removeStaffLogin, resetUnverifiedAccount } from '../staff-account';
 import { PanelError } from './core';
 import { isUuid } from './schedule';
 import type { Permission } from '../auth/permissions';
@@ -350,7 +350,7 @@ export async function updateStaff(
 
 /**
  * Pravi nalog za prijavu ili vezuje postojeci nalog istog salona (npr. klijenta).
- * Lozinka se vraca samo kad je nalog nov; nikad ne ide u audit log.
+ * Lozinka se vraca kad je nalog nov ili je zamenjena (resetUnverifiedAccount); nikad ne ide u audit log.
  */
 export async function createStaffLogin(
   client: PoolClient,
@@ -373,12 +373,15 @@ export async function createStaffLogin(
   );
   let userId = existing.rows[0]?.id ?? null;
   let generated: string | null = null;
+  const isNew = userId === null;
+  const password = input.password && input.password.length >= 8 ? input.password : null;
 
   if (userId) {
     const taken = await client.query(`SELECT 1 FROM staff WHERE user_id = $1`, [userId]);
     if ((taken.rowCount ?? 0) > 0) throw new PanelError('Taj nalog je već vezan za drugog zaposlenog.');
+    generated = await resetUnverifiedAccount(client, ctx.organizationId, userId, password);
   } else {
-    generated = input.password && input.password.length >= 8 ? input.password : randomBytes(12).toString('base64url');
+    generated = password ?? randomBytes(12).toString('base64url');
     try {
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO users (organization_id, email, full_name, email_verified) VALUES ($1, $2, $3, true) RETURNING id`,
@@ -422,9 +425,9 @@ export async function createStaffLogin(
     action: 'staff.login.create',
     objectType: 'staff',
     objectId: input.staffId,
-    newValue: { email: input.email, linkedExisting: generated === null },
+    newValue: { email: input.email, linkedExisting: !isNew, passwordReset: !isNew && generated !== null },
   });
-  return generated ? { kind: 'created', email: input.email, password: generated } : { kind: 'linked', email: input.email };
+  return generated ? { kind: isNew ? 'created' : 'reset', email: input.email, password: generated } : { kind: 'linked', email: input.email };
 }
 
 export async function deleteStaff(client: PoolClient, ctx: StaffAccess, staffId: string): Promise<void> {

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { BookingCatalog } from '@/lib/site/types';
-import { formatPrice } from '@/lib/panel/format';
+import { formatPrice, formatTime } from '@/lib/panel/format';
 import { DateCalendar } from './date-calendar';
 
 const inputClass = 'mt-1 block w-full rounded-md border border-neutral-300 px-3 py-2 text-base';
@@ -14,13 +14,11 @@ export function BookingForm({
   catalog,
   initialLocationId,
   initialServiceId,
-  guestConfirmEmail,
   client,
 }: {
   catalog: BookingCatalog;
   initialLocationId?: string;
   initialServiceId?: string;
-  guestConfirmEmail: boolean;
   client: { name: string; email: string; phone: string | null } | null;
 }) {
   const defaultLoc =
@@ -47,6 +45,7 @@ export function BookingForm({
       ),
     [catalog.staff, locationId, serviceId],
   );
+  const timezone = catalog.locations.find((l) => l.id === locationId)?.timezone ?? 'Europe/Belgrade';
   const offer = offers.find((o) => o.serviceId === serviceId);
 
   async function loadSlots(nextDate: string, nextStaffId = staffId) {
@@ -112,8 +111,8 @@ export function BookingForm({
       }
       setDone({
         message:
-          data.appointment?.status === 'pending' || guestConfirmEmail
-            ? 'Termin je rezervisan. Potvrdite ga linkom koji stiže na email (u razvoju je u konzoli servera). Ako ne potvrdite u roku od sat vremena, termin se oslobađa.'
+          data.appointment?.status === 'pending'
+            ? 'Termin je rezervisan. Potvrdite ga linkom koji stiže na email. Ako ne potvrdite u roku od sat vremena, termin se oslobađa.'
             : 'Termin je zakazan.',
         manageUrl: data.devManageUrl,
       });
@@ -160,6 +159,7 @@ export function BookingForm({
                   setLocationId(l.id);
                   setServiceId('');
                   setStaffId('');
+                  setDate('');
                   setSlots(null);
                   setSlotStart('');
                 }}
@@ -185,6 +185,7 @@ export function BookingForm({
                   onClick={() => {
                     setServiceId(o.serviceId);
                     setStaffId('');
+                    setDate('');
                     setSlots(null);
                     setSlotStart('');
                   }}
@@ -221,19 +222,7 @@ export function BookingForm({
                 className={`${btnClass} ${staffId === s.id ? 'bg-neutral-900 text-white' : ''}`}
                 onClick={() => {
                   setStaffId(s.id);
-                  if (date) {
-                    setStaffId(s.id);
-                    // load after state: pass staff in query below via effect-less call
-                    const params = new URLSearchParams({ locationId, serviceId, date, staffId: s.id });
-                    setLoading(true);
-                    fetch(`/api/availability?${params}`)
-                      .then((r) => r.json())
-                      .then((d) => {
-                        setSlots(d.slots ?? []);
-                        setSlotStart('');
-                      })
-                      .finally(() => setLoading(false));
-                  }
+                  if (date) loadSlots(date, s.id);
                 }}
               >
                 {s.name}
@@ -249,6 +238,7 @@ export function BookingForm({
           locationId={locationId}
           serviceId={serviceId}
           staffId={staffId}
+          timezone={timezone}
           value={date}
           onChange={(next) => {
             setDate(next);
@@ -268,11 +258,8 @@ export function BookingForm({
           <legend className="text-sm font-medium">Termin</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {slots.map((s) => {
-              const time = new Date(s.start).toLocaleTimeString('sr-Latn-RS', {
-                hour: '2-digit',
-                minute: '2-digit',
-                hourCycle: 'h23',
-              });
+              // Sat salona, ne uređaja: klijent može da zakazuje iz druge vremenske zone
+              const time = formatTime(new Date(s.start), timezone);
               return (
                 <button
                   key={s.start}

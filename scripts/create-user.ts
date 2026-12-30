@@ -7,13 +7,14 @@
  *   npm run user:create '--' --org demo --role manager --location <location-id> --email ... --name ...
  *
  * '--' je pod navodnicima zbog PowerShell-a (inace ga proguta pre npm-a); u bash-u moze i bez.
- * Ako nalog vec postoji u tom prostoru, samo se dodaje uloga. Lozinka se generise i ispise
+ * Ako nalog vec postoji u tom prostoru, dodaje se uloga (klijent sa nepotvrdjenim emailom dobija novu lozinku). Lozinka se generise i ispise
  * jednom (ili --password ...); korisnik je menja posle prijave.
  */
 import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { hashPassword } from 'better-auth/crypto';
+import { resetUnverifiedAccount } from '../src/lib/staff-account';
 
 const ROLES = ['owner', 'manager', 'staff'] as const;
 
@@ -68,6 +69,8 @@ async function main(): Promise<void> {
          VALUES ($1::text, 'credential', $1::bigint, $2, $3)`,
         [userId, organizationId, await hashPassword(password)],
       );
+    } else if (organizationId) {
+      password = await resetUnverifiedAccount(client, organizationId, userId, values.password ?? null);
     }
 
     const scope = platformAdmin ? 'platform' : values.location ? 'location' : 'organization';

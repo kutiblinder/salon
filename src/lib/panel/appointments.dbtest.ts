@@ -88,7 +88,7 @@ test('zaposleni zakazuje sebi: termin je odmah potvrdjen, uz audit', async () =>
   assert.equal(row.rows[0].pending_expires_at, null);
   assert.notEqual(row.rows[0].confirmed_at, null);
   assert.equal(row.rows[0].guest_email, null);
-  const audit = await getPool().query(`SELECT action FROM audit_log WHERE object_id = $1`, [created.id]);
+  const audit = await getPool().query(`SELECT action FROM audit_log WHERE object_type = 'appointment' AND object_id = $1 AND organization_id = $2`, [created.id, ORG]);
   assert.deepEqual(audit.rows.map((r) => r.action), ['appointment.create']);
 });
 
@@ -146,8 +146,8 @@ test('promena statusa: dozvola nad terminom, dozvoljeni prelazi, audit', async (
   );
   const audit = await getPool().query(
     `SELECT action, old_value->>'status' AS old, new_value->>'status' AS new
-       FROM audit_log WHERE object_id = $1 ORDER BY id`,
-    [bojans.id],
+       FROM audit_log WHERE object_id = $1 AND organization_id = $2 ORDER BY id`,
+    [bojans.id, ORG],
   );
   assert.deepEqual(
     audit.rows.map((r) => [r.action, r.old, r.new]),

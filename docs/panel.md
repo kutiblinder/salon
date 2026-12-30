@@ -74,5 +74,6 @@ Panel je na domenu salona (`/panel`), samo za naloge tog salona koji imaju clans
   nalog za prijavu se uklanjaju. Admin platforme isto sa `/admin/zaposleni`.
 - **Nalog za prijavu**: ako email vec postoji u tom salonu, veze se (dodaje se `staff`
   clanstvo, `staff.user_id`); inace se pravi `users` + `accounts` kao `user:create`.
+  Klijentu sa nepotvrdjenim emailom tada se menja lozinka (vidi `docs/admin.md`, Nalozi).
   Lozinka se prikaze jednom, nikad ne ide u audit log. Isti nalog ne moze na dva profila
   (`staff_user_idx`).

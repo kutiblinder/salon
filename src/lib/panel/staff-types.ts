@@ -30,5 +30,5 @@ export interface OrgService {
 }
 
 export type CreateLoginResult =
-  | { kind: 'created'; email: string; password: string }
+  | { kind: 'created' | 'reset'; email: string; password: string }
   | { kind: 'linked'; email: string };

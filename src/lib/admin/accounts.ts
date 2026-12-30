@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import type { PoolClient } from 'pg';
 import { writeAudit } from '../audit';
+import { resetUnverifiedAccount } from '../staff-account';
 import { parseEmail, parseStaffName } from '../panel/staff';
 import {
   SALON_ROLES,
@@ -48,7 +49,7 @@ export async function listSalonAccounts(client: PoolClient, ctx: AdminContext): 
 
 /**
  * Nalog u izabranom salonu: vlasnik, menadžer ili zaposleni.
- * Lozinka se vraca samo kad je nalog nov; nikad ne ide u audit log.
+ * Lozinka se vraca kad je nalog nov ili je zamenjena (resetUnverifiedAccount); nikad ne ide u audit log.
  * Uloga staff pravi i profil zaposlenog (da moze da prima termine).
  */
 export async function createSalonAccount(
@@ -62,6 +63,7 @@ export async function createSalonAccount(
   );
   let userId = existing.rows[0]?.id ?? null;
   let generated: string | null = null;
+  const isNew = userId === null;
 
   if (userId) {
     const sameRole = await client.query(
@@ -72,6 +74,7 @@ export async function createSalonAccount(
     if ((sameRole.rowCount ?? 0) > 0) {
       throw new AdminError('Taj nalog već ima tu ulogu u ovom salonu.');
     }
+    generated = await resetUnverifiedAccount(client, ctx.organizationId, userId, input.password);
   } else {
     generated = input.password ?? randomBytes(12).toString('base64url');
     try {
@@ -109,11 +112,11 @@ export async function createSalonAccount(
     action: 'user.create',
     objectType: 'user',
     objectId: userId,
-    newValue: { email: input.email, role: input.role, linkedExisting: generated === null },
+    newValue: { email: input.email, role: input.role, linkedExisting: !isNew, passwordReset: !isNew && generated !== null },
   });
 
   return generated
-    ? { kind: 'created', email: input.email, password: generated, role: input.role }
+    ? { kind: isNew ? 'created' : 'reset', email: input.email, password: generated, role: input.role }
     : { kind: 'linked', email: input.email, role: input.role };
 }
 

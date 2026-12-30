@@ -35,7 +35,10 @@ kao korisnika. Prijava: nalog sa `organization_id` NULL i ulogom `admin` na plat
 
 - Samo dok je admin ušao u salon. Vlasnik, menadžer ili zaposleni (članstvo na nivou salona).
 - Novi nalog: ime, email, uloga, opciona lozinka (prazno = sistem je napravi; prikaže se jednom).
-- Ako email već postoji u tom salonu (npr. klijent), dodaje se uloga, lozinka se ne menja.
+- Ako email već postoji u tom salonu, dodaje se uloga. Nalog koji već ima neku ulogu zadržava lozinku.
+  Klijent koji se sam registrovao (email nepotvrđen, bez uloge) dobija **novu lozinku** i odjavljuje se:
+  registracija ne proverava email, pa bi inače neko mogao unapred da otvori nalog na adresu budućeg
+  vlasnika i dobije njegovu ulogu (`resetUnverifiedAccount` u `src/lib/staff-account.ts`).
 - Uloga **zaposleni** pravi i `staff` profil na svim aktivnim objektima (da može da prima termine).
 - Prijava je na sajtu salona (`salon.rs/prijava`), ne na `/admin`. Lozinka nije u audit logu.
 - I dalje radi `npm run user:create` za skripte i nalog platforme.

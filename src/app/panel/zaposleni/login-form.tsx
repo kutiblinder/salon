@@ -4,7 +4,7 @@ import { startTransition, useActionState } from 'react';
 const inputClass = 'mt-1 block w-full rounded-md border border-neutral-300 px-3 py-2 text-base';
 
 type LoginFormState =
-  | { ok: true; data: { kind: 'created'; email: string; password: string } | { kind: 'linked'; email: string } }
+  | { ok: true; data: { kind: 'created' | 'reset'; email: string; password: string } | { kind: 'linked'; email: string } }
   | { ok: false; error: string }
   | null;
 type LoginAction = (prev: LoginFormState, formData: FormData) => Promise<LoginFormState>;
@@ -12,10 +12,15 @@ type LoginAction = (prev: LoginFormState, formData: FormData) => Promise<LoginFo
 export function LoginForm({ staffId, action }: { staffId: string; action: LoginAction }) {
   const [state, formAction, pending] = useActionState<LoginFormState, FormData>(action, null);
 
-  if (state?.ok && state.data.kind === 'created') {
+  if (state?.ok && state.data.kind !== 'linked') {
     return (
       <section className="rounded-lg border border-amber-300 bg-amber-50 p-4">
-        <h2 className="font-medium">Nalog je napravljen</h2>
+        <h2 className="font-medium">{state.data.kind === 'reset' ? 'Nalog je povezan, lozinka je nova' : 'Nalog je napravljen'}</h2>
+        {state.data.kind === 'reset' && (
+          <p className="mt-1 text-sm">
+            Email je već bio registrovan, ali nije potvrđen. Zato je stara lozinka poništena, a nalog odjavljen.
+          </p>
+        )}
         <p className="mt-1 text-sm">
           Email: <span className="font-medium">{state.data.email}</span>
         </p>
@@ -49,8 +54,8 @@ export function LoginForm({ staffId, action }: { staffId: string; action: LoginA
     >
       <h2 className="font-medium">Nalog za prijavu</h2>
       <p className="text-sm text-neutral-600">
-        Ako email već postoji u ovom salonu, vezaće se postojeći nalog (lozinka se ne menja). Inače se pravi novi.
-        Ostavite lozinku praznu da je sistem napravi.
+        Ako email već postoji u ovom salonu, vezaće se postojeći nalog; klijentu koji se sam registrovao
+        tada se pravi nova lozinka. Inače se pravi nov nalog. Ostavite lozinku praznu da je sistem napravi.
       </p>
       <input type="hidden" name="staffId" value={staffId} />
       <label className="block text-sm font-medium">

@@ -1,11 +1,10 @@
 import { withTenant } from '@/lib/db';
 import { isId } from '@/lib/ids';
+import { isDate } from '@/lib/panel/schedule';
 import { resolveTenantByHost } from '@/lib/tenant';
 import { getAvailability, isBookableDate } from '@/lib/availability/load';
 
 export const dynamic = 'force-dynamic';
-
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * GET /api/availability?locationId=...&serviceId=...&date=YYYY-MM-DD[&staffId=...]
@@ -29,7 +28,7 @@ export async function GET(request: Request) {
   if (!isId(locationId) || !isId(serviceId) || (staffId !== null && !isId(staffId))) {
     return Response.json({ error: 'invalid_id' }, { status: 400 });
   }
-  if (!DATE.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+  if (!isDate(date)) {
     return Response.json({ error: 'invalid_date' }, { status: 400 });
   }
 

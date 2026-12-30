@@ -11,6 +11,7 @@ Isti izgled za sve salone. Tenant iz `Host` headera, nikad iz URL parametra.
 - `/kontakt` svi aktivni objekti (adresa, telefon, radno vreme)
 - `/zakazivanje` čarobnjak (objekat, usluga, radnik, kalendar, slot, podaci).
   Izbor objekta samo ako salon ima više objekata sa cenom; jedan se bira sam.
+  Vreme je uvek u zoni objekta (`locations.timezone`), ne u zoni uređaja klijenta.
   Kalendar ne nudi prošle dane, dane bez smene i dane bez slobodnog slota.
 - `/prijava`, `/registracija`, `/nalog` (istorija + „Zakaži isto“ + otkaz)
 - `/privatnost`
