@@ -1,6 +1,5 @@
-import { getPool } from '@/lib/db';
-import { loginDeniedReason } from '@/lib/auth/access';
 import { getAuth, refreshCustomAuthHosts } from '@/lib/auth/auth';
+import { kickOutbox } from '@/lib/email/kick';
 import { resolveRealmByHost, runInRealm } from '@/lib/auth/realm';
 
 export const dynamic = 'force-dynamic';
@@ -12,20 +11,10 @@ async function handle(request: Request): Promise<Response> {
   if (realm.kind === 'salon' && realm.tenant.status === 'inactive') {
     return Response.json({ error: 'site_unavailable', message: 'Sajt nije dostupan.' }, { status: 404 });
   }
-  if (realm.kind === 'salon' && request.method === 'POST' && new URL(request.url).pathname.endsWith('/sign-in/email')) {
-    const body = (await request.clone().json().catch(() => null)) as { email?: unknown } | null;
-    if (typeof body?.email === 'string') {
-      const client = await getPool().connect();
-      try {
-        const denied = await loginDeniedReason(client, { organizationId: realm.organizationId, email: body.email });
-        if (denied) return Response.json({ message: denied, code: 'FORBIDDEN' }, { status: 403 });
-      } finally {
-        client.release();
-      }
-    }
-  }
   await refreshCustomAuthHosts();
-  return runInRealm(realm, () => getAuth().handler(request));
+  const response = await runInRealm(realm, () => getAuth().handler(request));
+  if (realm.kind === 'salon' && request.method === 'POST') kickOutbox(realm.organizationId);
+  return response;
 }
 
 export const GET = handle;

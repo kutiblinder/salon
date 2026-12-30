@@ -108,8 +108,8 @@ Pazi na kontrast boje teksta na primarnoj boji salona.
 ## Trenutno stanje (azurirati posle svakog vecog koraka)
 
 Gotovo i **provereno** na pravoj bazi (Postgres 16 u Dockeru, Next 16.5, `package-lock.json` u repou).
-`npm test`: 129 jedinicnih testova; `npm run test:db`: 65 integracionih testova; typecheck i `next build` prolaze;
-migracije (001-005) prolaze na praznoj bazi.
+`npm test`: 129 jedinicnih testova; `npm run test:db`: 74 integraciona testa; typecheck i `next build` prolaze;
+migracije (001-006) prolaze na praznoj bazi.
 ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
 - `src/lib/availability/`: `time.ts` (zone, DST, datumi), `schedule.ts` (`resolveShift`),
   `slots.ts` (`computeSlots`, `mergeStaffSlots`, `pickStaff`), `load.ts` (SQL upiti, `isBookableDate`).
@@ -167,13 +167,16 @@ ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
 - **Deploy** (`docs/deploy.md`): Dockerfile standalone, `docker-compose.prod.yml`, Caddy, expire cron.
 - **Custom domeni** (`/admin/domeni`): `organization_domains` + Caddy `GET /api/tls-ask`; Better Auth `allowedHosts`
   se dopunjuje proverenim domenima. Politika privatnosti: `/privatnost`. Produkcijska uloga: `db/prod/app_role.sql`.
+- **Poruke** (`docs/poruke.md`): `email_outbox` u istoj transakciji kao termin, slanje posle odgovora i
+  `npm run jobs:emails` (podsetnik dan ranije). Potvrda emaila (nije obavezna) i zaboravljena lozinka na sajtu
+  salona. `/admin/poruke` prikazuje poruke; bez `RESEND_API_KEY` se nista ne salje. Kod u `src/lib/email/`.
 
 Poznate odluke i ogranicenja algoritma:
 - `appointments.ends_at` = pocetak + trajanje + buffer; sama usluga mora da stane u smenu, buffer ne mora.
 - Minimalno vreme unapred 30 min, horizont 90 dana (`load.ts`), kasnije podesavanje salona.
 - Ako salon trazi potvrdu, gost-termin je `pending` 60 min; inace odmah `confirmed`.
   `jobs:expire-pending` oslobadja istekle pending redove.
-- Email: Resend (`RESEND_API_KEY`); bez kljuca u razvoju ispis u konzolu. SMS nije uvezen.
+- Email: Resend (`RESEND_API_KEY`); bez kljuca poruke samo u `/admin/poruke` i konzoli. SMS nije uvezen.
 - Integracioni testovi su `*.dbtest.ts` (`npm run test:db`), jedinicni `*.test.ts` (`npm test`, bez baze).
 - Lokalni docker korisnik je superuser, pa RLS tu ne filtrira; za produkciju napraviti posebnu
   ulogu aplikacije koja nije vlasnik tabela.

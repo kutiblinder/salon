@@ -42,5 +42,5 @@ Svaki salon se otvara na svom hostu (i na `.localhost` slug-u):
 
 ## Email
 
-`RESEND_API_KEY` + `EMAIL_FROM`. Bez ključa u razvoju ide u konzolu servera. SMS nije u ovom koraku
+Vidi `docs/poruke.md`. SMS nije u ovom koraku
 (treba nalog kod provajdera, npr. Infobip).

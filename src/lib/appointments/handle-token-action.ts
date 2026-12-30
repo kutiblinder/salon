@@ -1,5 +1,6 @@
 import { withTenant } from '../db';
 import { resolveTenantByHost } from '../tenant';
+import { kickOutbox } from '../email/kick';
 import type { PoolClient } from 'pg';
 import type { ManageResult } from './manage';
 import { isWellFormedToken } from './token';
@@ -25,6 +26,9 @@ export async function handleTokenAction(
   }
 
   const result = await withTenant(tenant.id, (client) => action(client, tenant.id, token));
-  if (result.ok) return Response.json({ ok: true });
+  if (result.ok) {
+    kickOutbox(tenant.id);
+    return Response.json({ ok: true });
+  }
   return Response.json({ error: result.error }, { status: result.error === 'not_found' ? 404 : 409 });
 }

@@ -38,8 +38,8 @@
 ## Registracija i nalozi
 
 - **Klijent** se registruje sam na sajtu salona: ime, email, telefon (normalizuje se u `+381...`),
-  lozinka i obavezna saglasnost (`users.privacy_consent_at`). Email se za sada ne potvrđuje
-  (nema email provajdera).
+  lozinka i obavezna saglasnost (`users.privacy_consent_at`). Posle registracije stiže link za
+  potvrdu emaila (24 h), ali prijava i zakazivanje rade i bez potvrde; `/nalog` nudi ponovno slanje.
 - **Na domenu platforme nema registracije.** Vlasnike, menadžere i zaposlene admin dodaje u
   `/admin/nalozi` (kad uđe u salon). Nalog platforme i skripte i dalje:
 
@@ -77,7 +77,14 @@ Već se upisuju: pravljenje naloga skriptom (`user.create`) i ulazak/izlazak adm
   sada domen platforme.
 - `.env` mora imati `BETTER_AUTH_SECRET` (vidi `.env.example`).
 
+## Zaboravljena lozinka i potvrda emaila
+
+- `/zaboravljena-lozinka` šalje link (važi 1 sat, jednom). Odgovor je isti i kad nalog ne postoji.
+- `/nova-lozinka?token=`: promena odjavljuje sve uređaje i potvrđuje email (link je stigao na tu adresu).
+- `/potvrda-emaila?token=`: potvrda tek na dugme, da je skeneri pošte koji sami otvaraju linkove ne potvrde.
+- Samo na sajtu salona. Admin platforme nema reset emailom (`npm run user:create`).
+
 ## Otvoreno
 
-- Zaboravljena lozinka i potvrda emaila: kad bude tok za reset (Resend vec salje zakazivanje).
+- Da li potvrda emaila postaje obavezna (`requireEmailVerification`) kad proradi pravo slanje.
 - Rate limit u produkciji sa više instanci: deljeno skladište (npr. Postgres tabela).

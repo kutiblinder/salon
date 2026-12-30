@@ -16,6 +16,7 @@
     "db:seed": "node --env-file=.env --import tsx scripts/run-sql.ts db/seed/dev_seed.sql && node --env-file=.env --import tsx scripts/seed-users.ts && node --env-file=.env --import tsx scripts/seed-gallery.ts",
     "hosts:dev": "node --import tsx scripts/dev-hosts.ts",
     "jobs:expire-pending": "node --env-file=.env --import tsx scripts/expire-pending.ts",
+    "jobs:emails": "node --env-file=.env --import tsx scripts/send-emails.ts",
     "user:create": "node --env-file=.env --import tsx scripts/create-user.ts"
   },
   "dependencies": {

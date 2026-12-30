@@ -4,7 +4,7 @@ import { withTenant } from '@/lib/db';
 import { resolveTenantByHost } from '@/lib/tenant';
 import { getAppointmentByToken } from '@/lib/appointments/manage';
 import { isWellFormedToken } from '@/lib/appointments/token';
-import { formatLocalDateTime } from '@/lib/notify';
+import { formatLocalDateTime } from '@/lib/panel/format';
 import { ManageActions } from './manage-actions';
 
 export const dynamic = 'force-dynamic';

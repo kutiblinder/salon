@@ -8,6 +8,7 @@ import { PanelError, runPanelAction, type ActionResult } from '@/lib/panel/conte
 import { createAppointmentByStaff, setAppointmentStatus } from '@/lib/panel/appointments';
 import { formatTime } from '@/lib/panel/format';
 import { isId } from '@/lib/ids';
+import { kickOutbox } from '@/lib/email/kick';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -17,6 +18,7 @@ export async function changeAppointmentStatus(appointmentId: string, to: string)
   }
   const result = await runPanelAction(async (client, ctx) => {
     await setAppointmentStatus(client, ctx, appointmentId, to, Date.now());
+    kickOutbox(ctx.organizationId);
     return undefined;
   });
   if (result.ok) refresh();
@@ -79,7 +81,10 @@ export async function bookAppointment(_prev: BookingFormState, formData: FormDat
   const parsed = parseStaffBooking(Object.fromEntries(formData));
   if (!parsed.ok) return { ok: false, error: BOOKING_ERRORS[parsed.error] ?? 'Proverite podatke.' };
 
-  const result = await runPanelAction((client, ctx) => createAppointmentByStaff(client, ctx, parsed.value, Date.now()));
+  const result = await runPanelAction(async (client, ctx) => {
+    kickOutbox(ctx.organizationId);
+    return createAppointmentByStaff(client, ctx, parsed.value, Date.now());
+  });
   if (!result.ok) return result;
   refresh();
   return { ok: true, data: { message: 'Termin je zakazan.' } };

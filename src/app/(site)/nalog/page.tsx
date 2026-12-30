@@ -1,10 +1,9 @@
 import Link from 'next/link';
 import { withTenant } from '@/lib/db';
 import { requireSalonSession } from '@/lib/auth/guards';
-import { SignOutButton } from '../../_auth/auth-forms';
+import { ResendVerificationButton, SignOutButton } from '../../_auth/auth-forms';
 import { listClientAppointments } from '@/lib/site/account';
-import { formatLocalDateTime } from '@/lib/notify';
-import { formatPrice, STATUS_LABELS } from '@/lib/panel/format';
+import { formatLocalDateTime, formatPrice, STATUS_LABELS } from '@/lib/panel/format';
 import { cancelMyAppointment } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -13,9 +12,14 @@ export const metadata = { title: 'Moj nalog' };
 export default async function AccountPage() {
   const session = await requireSalonSession();
   const orgId = session.realm.organizationId;
-  const { memberships, appointments } = await withTenant(orgId, async (client) => {
+  const { memberships, emailVerified, appointments } = await withTenant(orgId, async (client) => {
     const m = await client.query('SELECT 1 FROM memberships WHERE user_id = $1 LIMIT 1', [session.user.id]);
+    const u = await client.query<{ email_verified: boolean }>(
+      'SELECT email_verified FROM users WHERE id = $1 AND organization_id = $2',
+      [session.user.id, orgId],
+    );
     return {
+      emailVerified: u.rows[0]?.email_verified === true,
       memberships: m.rowCount ?? 0,
       appointments: await listClientAppointments(client, orgId, session.user.id),
     };
@@ -40,6 +44,12 @@ export default async function AccountPage() {
           </div>
         )}
       </dl>
+      {!emailVerified && (
+        <section className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+          <p>Email još nije potvrđen. Otvorite link koji smo vam poslali.</p>
+          <ResendVerificationButton email={session.user.email} />
+        </section>
+      )}
 
       <h2 className="mt-10 text-xl font-semibold">Termini</h2>
       {appointments.length === 0 ? (

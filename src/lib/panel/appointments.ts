@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import { writeAudit } from '../audit';
 import { addDays, zonedTimeToUtcMs } from '../availability/time';
 import { createAppointment, type BookingInput } from '../appointments/create';
+import { queueAppointmentEmails } from '../email/appointments';
 import { expirePendingAppointments } from '../appointments/expire';
 import { canTransition, type AppointmentStatus, type PanelStatusAction } from '../appointments/status';
 import { PanelError, type PanelContext, type PanelLocation } from './core';
@@ -168,6 +169,8 @@ export async function setAppointmentStatus(
     oldValue: { status: row.status },
     newValue: { status: to },
   });
+  if (to === 'confirmed') await queueAppointmentEmails(client, ctx.organizationId, appointmentId, 'confirmed_by_salon');
+  if (to === 'cancelled_by_salon') await queueAppointmentEmails(client, ctx.organizationId, appointmentId, to);
 }
 
 const CREATE_ERRORS = {

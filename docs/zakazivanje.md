@@ -16,7 +16,7 @@ Odluke donete pri implementaciji koje nisu bile u `CLAUDE.md`. Svaku može da pr
    }
    ```
    Odgovor `201`: `confirmed` (podrazumevano) ili `pending` ako salon traži potvrdu emailom.
-   U razvoju odgovor sadrži i `devManageUrl`, a isti link se ispisuje u konzolu servera (umesto emaila).
+   U razvoju odgovor sadrži i `devManageUrl`, a poruka sa istim linkom se vidi u `/admin/poruke`.
 3. Gost otvara link `/termin/<token>`: otkaz (`POST /api/appointments/cancel`) uvek; potvrda
    (`POST /api/appointments/confirm`) samo dok je `pending`.
 
@@ -31,7 +31,9 @@ Greške: `400` neispravan unos (`invalid_*`, `consent_required`), `404` salon/lo
 - **Potvrda emailom je prekidač po salonu** (`organizations.guest_confirm_email`, admin → Sadržaj).
   Isključeno: gost je odmah `confirmed`, email ima samo otkaz. Uključeno: `pending`, gost mora da
   potvrdi linkom u roku od **60 min** (`PENDING_TTL_MIN`); inače `jobs:expire-pending` oslobađa slot.
-- **Jedan token za potvrdu i otkazivanje.** U bazi je samo SHA-256 hash (`manage_token_hash`).
+- **Jedan token za potvrdu i otkazivanje.** Izvodi se iz ID-a termina i
+  `BETTER_AUTH_SECRET` (HMAC), pa i podsetnik ima isti link, a u bazi je samo SHA-256 hash (`manage_token_hash`).
+  Promena tajnog ključa ne kvari već poslate linkove, ali podsetnik za stare termine tada ide bez linka.
   Stranica sa tokenom ima `noindex` i `<meta name="referrer" content="no-referrer">`.
 - **Istekao `pending` postaje `cancelled_by_client`.** Ističe ga `npm run jobs:expire-pending`
   (u produkciji cron svaki minut), a dodatno i svako novo zakazivanje u tom salonu.
@@ -40,7 +42,7 @@ Greške: `400` neispravan unos (`invalid_*`, `consent_required`), `404` salon/lo
   upravo zauzeo, probaju se ostali slobodni u tom trenutku (savepoint + ponovni pokušaj).
 - **Saglasnost o privatnosti** je obavezna (`privacyConsent: true`), vreme se čuva u
   `appointments.privacy_consent_at` (migracija `002`).
-- **Email:** Resend kad je `RESEND_API_KEY` postavljen; inače u razvoju konzola, u produkciji upozorenje.
+- **Email:** vidi `docs/poruke.md`.
 
 ## Otvoreno (pre puštanja u rad)
 
