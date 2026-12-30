@@ -127,6 +127,7 @@ Zakazivanje gosta i link za otkazivanje: vidi [`docs/zakazivanje.md`](docs/zakaz
 | `npm run db:migrate` | primeni nove SQL migracije iz `db/migrations` |
 | `npm run db:seed` | ubaci probne podatke (`db/seed/dev_seed.sql`) |
 | `npm run jobs:expire-pending` | otkaži stare `pending` gost-termine kojima je istekao rok (u produkciji cron) |
+| `npm run jobs:emails` | podsetnici za sutra, slanje poruka iz reda, brisanje starih (u produkciji cron) |
 | `npm run user:create '--' ...` | napravi nalog admina platforme, vlasnika, menadžera ili zaposlenog |
 | `docker compose stop` | zaustavi bazu (podaci ostaju) |
 | `docker compose down -v` | obriši bazu i podatke (čist početak), posle toga ponovo `up -d` i `db:migrate` |
@@ -148,7 +149,7 @@ salon/
 │       ├── appointments/           zakazivanje, otkazivanje tokenom, istek pending redova
 │       ├── auth/                   Better Auth, nalozi po salonu, can() dozvole
 │       ├── audit.ts                audit log
-│       ├── notify.ts               obaveštenja (za sada samo log u razvoju)
+│       ├── email/                  red poruka (email_outbox), tekstovi, slanje (Resend)
 │       ├── db.ts                   konekcija na PostgreSQL, withTenant()
 │       ├── tenant.ts, tenant-key.ts   prepoznavanje salona iz domena
 ├── docs/

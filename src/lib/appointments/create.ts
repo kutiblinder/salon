@@ -3,7 +3,8 @@ import { getAvailability, isBookableDate } from '../availability/load';
 import { pickStaff } from '../availability/slots';
 import { addDays, localDateOf, zonedTimeToUtcMs } from '../availability/time';
 import { expirePendingAppointments } from './expire';
-import { newManageToken } from './token';
+import { hashManageToken, manageToken } from './token';
+import { queueAppointmentEmails } from '../email/appointments';
 import type { GuestBookingInput } from './validate';
 
 /** Rok da gost potvrdi emailom kad salon uključi guest_confirm_email. */
@@ -123,7 +124,6 @@ export async function createAppointment(
   const load = new Map(loadRes.rows.map((r) => [r.staff_id, r.n]));
 
   const { service } = availability;
-  const { token, hash } = newManageToken();
   let candidates = [...slot.staffIds];
 
   while (candidates.length > 0) {
@@ -140,22 +140,22 @@ export async function createAppointment(
            guest_name, guest_phone, guest_email, client_user_id,
            starts_at, ends_at,
            service_name_snapshot, price_snapshot, duration_snapshot_min,
-           status, pending_expires_at, confirmed_at, client_note, manage_token_hash,
+           status, pending_expires_at, confirmed_at, client_note,
            privacy_consent_at, created_by_user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $17,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $16,
                  $8, $9, $10, $11, $12,
-                 CASE WHEN $18 THEN 'confirmed' ELSE 'pending' END::appointment_status,
-                 CASE WHEN $18 THEN NULL ELSE now() + make_interval(mins => $13) END,
-                 CASE WHEN $18 THEN now() END,
-                 $14, $15,
-                 CASE WHEN $19 THEN now() END, $16::bigint)
+                 CASE WHEN $17 THEN 'confirmed' ELSE 'pending' END::appointment_status,
+                 CASE WHEN $17 THEN NULL ELSE now() + make_interval(mins => $13) END,
+                 CASE WHEN $17 THEN now() END,
+                 $14,
+                 CASE WHEN $18 THEN now() END, $15::bigint)
          RETURNING id, pending_expires_at`,
         [
           organizationId, input.locationId, staffId, input.serviceId,
           input.guest.name, input.guest.phone, input.guest.email,
           new Date(input.startMs).toISOString(), new Date(endsAtMs).toISOString(),
           service.name, service.price, staff.durationMin,
-          PENDING_TTL_MIN, input.note, hash,
+          PENDING_TTL_MIN, input.note,
           byStaff ? source.createdByUserId : null,
           source.kind === 'client' ? source.userId : null,
           immediate,
@@ -164,6 +164,9 @@ export async function createAppointment(
       );
       await client.query('RELEASE SAVEPOINT booking');
       const row = ins.rows[0];
+      const token = manageToken(row.id);
+      await client.query(`UPDATE appointments SET manage_token_hash = $2 WHERE id = $1`, [row.id, hashManageToken(token)]);
+      await queueAppointmentEmails(client, organizationId, row.id, 'created');
       return {
         ok: true,
         token,

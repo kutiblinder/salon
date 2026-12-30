@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { refresh } from 'next/cache';
 import { withTenant } from '@/lib/db';
 import { getCurrentSession } from '@/lib/auth/session';
+import { kickOutbox } from '@/lib/email/kick';
 import { cancelClientAppointment } from '@/lib/site/account';
 
 export async function cancelMyAppointment(formData: FormData): Promise<void> {
@@ -14,5 +15,6 @@ export async function cancelMyAppointment(formData: FormData): Promise<void> {
   await withTenant(organizationId, (client) =>
     cancelClientAppointment(client, organizationId, session.user.id, id),
   );
+  kickOutbox(organizationId);
   refresh();
 }

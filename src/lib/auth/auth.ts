@@ -8,6 +8,7 @@ import { loginDeniedReason } from './access';
 import { realmScopedAdapter } from './adapter';
 import { invalidateAuthCache } from './cache';
 import { currentRealm } from './realm';
+import { queuePasswordResetEmail, queueVerificationEmail, RESET_TTL_SEC, VERIFY_TTL_SEC } from '../email/auth';
 
 declare global {
   // Jedna instanca izmedju hot-reload-a u razvoju
@@ -53,10 +54,22 @@ function createAuth() {
     },
     emailAndPassword: {
       enabled: true,
-      // Email provajder jos nije izabran: bez potvrde emaila za sada
+      // Prijava i zakazivanje rade i bez potvrde; moze postati obavezna kad proradi pravo slanje
       requireEmailVerification: false,
       autoSignIn: true,
       minPasswordLength: 8,
+      resetPasswordTokenExpiresIn: RESET_TTL_SEC,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: ({ user, token }) => queuePasswordResetEmail(user.email, token),
+      // Link je stigao na tu adresu, pa je time i potvrdjena
+      onPasswordReset: async ({ user }) => {
+        await getPool().query(`UPDATE users SET email_verified = true, updated_at = now() WHERE id = $1`, [user.id]);
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      expiresIn: VERIFY_TTL_SEC,
+      sendVerificationEmail: ({ user, token }) => queueVerificationEmail(user.email, token),
     },
     user: {
       modelName: 'users',
@@ -109,6 +122,9 @@ function createAuth() {
           if (path.startsWith('/sign-in') || path.startsWith('/sign-up') || path === '/sign-out') {
             throw new APIError('NOT_FOUND', { message: 'Sajt nije dostupan.' });
           }
+        }
+        if (realm.kind === 'platform' && ctx.path === '/request-password-reset') {
+          throw new APIError('FORBIDDEN', { message: 'Nova lozinka se na platformi pravi skriptom.' });
         }
         if (ctx.path === '/sign-in/email' && realm.kind === 'salon') {
           const email = (ctx.body as { email?: unknown } | undefined)?.email;

@@ -8,6 +8,11 @@ export function formatTime(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat(LOCALE, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
 }
 
+/** "ponedeljak, 2. novembar 2026. 09:30" u vremenskoj zoni lokacije. */
+export function formatLocalDateTime(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat(LOCALE, { timeZone, dateStyle: 'full', timeStyle: 'short' }).format(new Date(iso));
+}
+
 /** "ponedeljak, 2. novembar 2026." za lokalni datum 'YYYY-MM-DD'. */
 export function formatDayLabel(date: string): string {
   return new Intl.DateTimeFormat(LOCALE, {

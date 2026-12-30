@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { queueAppointmentEmails } from '../email/appointments';
 import { hashManageToken } from './token';
 
 export interface ManagedAppointment {
@@ -89,13 +90,17 @@ export async function confirmByToken(
   organizationId: string,
   token: string,
 ): Promise<ManageResult> {
-  const res = await client.query(
+  const res = await client.query<{ id: string }>(
     `UPDATE appointments a
         SET status = 'confirmed', confirmed_at = now(), pending_expires_at = NULL
-      WHERE a.manage_token_hash = $1 AND a.organization_id = $2 AND ${CAN_CONFIRM}`,
+      WHERE a.manage_token_hash = $1 AND a.organization_id = $2 AND ${CAN_CONFIRM}
+      RETURNING a.id`,
     [hashManageToken(token), organizationId],
   );
-  if (res.rowCount) return { ok: true };
+  if (res.rows[0]) {
+    await queueAppointmentEmails(client, organizationId, res.rows[0].id, 'confirmed_by_client');
+    return { ok: true };
+  }
   return (await exists(client, organizationId, token)) ? { ok: false, error: 'not_allowed' } : { ok: false, error: 'not_found' };
 }
 
@@ -105,13 +110,17 @@ export async function cancelByToken(
   organizationId: string,
   token: string,
 ): Promise<ManageResult> {
-  const res = await client.query(
+  const res = await client.query<{ id: string }>(
     `UPDATE appointments a
         SET status = 'cancelled_by_client', cancelled_at = now(), pending_expires_at = NULL
-      WHERE a.manage_token_hash = $1 AND a.organization_id = $2 AND ${CAN_CANCEL}`,
+      WHERE a.manage_token_hash = $1 AND a.organization_id = $2 AND ${CAN_CANCEL}
+      RETURNING a.id`,
     [hashManageToken(token), organizationId],
   );
-  if (res.rowCount) return { ok: true };
+  if (res.rows[0]) {
+    await queueAppointmentEmails(client, organizationId, res.rows[0].id, 'cancelled_by_client');
+    return { ok: true };
+  }
   return (await exists(client, organizationId, token)) ? { ok: false, error: 'not_allowed' } : { ok: false, error: 'not_found' };
 }
 
@@ -122,13 +131,17 @@ export async function cancelOwnAppointment(
   userId: string,
   appointmentId: string,
 ): Promise<ManageResult> {
-  const res = await client.query(
+  const res = await client.query<{ id: string }>(
     `UPDATE appointments a
         SET status = 'cancelled_by_client', cancelled_at = now(), pending_expires_at = NULL
-      WHERE a.id = $1 AND a.organization_id = $2 AND a.client_user_id = $3 AND ${CAN_CANCEL}`,
+      WHERE a.id = $1 AND a.organization_id = $2 AND a.client_user_id = $3 AND ${CAN_CANCEL}
+      RETURNING a.id`,
     [appointmentId, organizationId, userId],
   );
-  if (res.rowCount) return { ok: true };
+  if (res.rows[0]) {
+    await queueAppointmentEmails(client, organizationId, res.rows[0].id, 'cancelled_by_client');
+    return { ok: true };
+  }
   const found = await client.query(
     `SELECT 1 FROM appointments WHERE id = $1 AND organization_id = $2 AND client_user_id = $3`,
     [appointmentId, organizationId, userId],

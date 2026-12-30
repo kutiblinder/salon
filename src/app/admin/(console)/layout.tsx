@@ -17,6 +17,7 @@ export default async function AdminConsoleLayout({ children }: { children: React
     items.push({ href: '/admin/cene', label: 'Cene' });
     items.push({ href: '/admin/galerija', label: 'Galerija' });
     items.push({ href: '/admin/domeni', label: 'Domeni' });
+    items.push({ href: '/admin/poruke', label: 'Poruke' });
     items.push({ href: '/admin/logovi', label: 'Logovi' });
     const org = await getPool().query<{ name: string }>(`SELECT name FROM organizations WHERE id = $1`, [
       session.activeOrganizationId,

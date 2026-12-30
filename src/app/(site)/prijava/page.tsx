@@ -20,6 +20,11 @@ export default async function SignInPage() {
       <p className="text-sm text-neutral-500">{realm.tenant.name}</p>
       <h1 className="mt-1 text-2xl font-semibold">Prijava</h1>
       <SignInForm redirectTo="/panel" />
+      <p className="mt-4 text-sm">
+        <Link href="/zaboravljena-lozinka" className="underline">
+          Zaboravljena lozinka?
+        </Link>
+      </p>
       <p className="mt-6 text-sm text-neutral-600">
         Nemate nalog?{' '}
         <Link href="/registracija" className="font-medium underline">

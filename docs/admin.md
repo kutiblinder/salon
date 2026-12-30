@@ -86,6 +86,12 @@ kao korisnika. Prijava: nalog sa `organization_id` NULL i ulogom `admin` na plat
 - `www` i apex se tretiraju kao isti salon ako je jedan od njih u tabeli.
 - Lokalno: `npm run hosts:dev`, pa npr. http://ateljekosic.rs:3000 (radi i `atelje.localhost`).
 
+## Poruke (`/admin/poruke`)
+
+- Poslednjih 100 emailova salona u koji je admin ušao: primalac, tekst, stanje slanja, greška.
+- Linkovi iz poruka se prikazuju **samo u razvoju**: u produkciji bi admin preko njih mogao da promeni
+  lozinku klijenta. Pravila slanja: `docs/poruke.md`.
+
 ## Logovi (`/admin/logovi`)
 
 - Pregled `audit_log` za salon u koji je admin usao (sesija, ne URL). Poslednjih 100 zapisa.

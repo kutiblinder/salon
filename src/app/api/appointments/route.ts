@@ -3,7 +3,7 @@ import { resolveTenantByHost } from '@/lib/tenant';
 import { getCurrentSession } from '@/lib/auth/session';
 import { createClientAppointment, createGuestAppointment } from '@/lib/appointments/create';
 import { parseClientBooking, parseGuestBooking } from '@/lib/appointments/validate';
-import { sendGuestBookingEmail } from '@/lib/notify';
+import { kickOutbox } from '@/lib/email/kick';
 import { clientKey, rateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -56,6 +56,7 @@ export async function POST(request: Request) {
       if (result.error === 'not_found') return Response.json({ error: 'not_found' }, { status: 404 });
       return Response.json({ error: result.error, message: MESSAGES[result.error] }, { status: 409 });
     }
+    kickOutbox(tenant.id);
     return Response.json({ appointment: result.appointment }, { status: 201 });
   }
 
@@ -72,20 +73,7 @@ export async function POST(request: Request) {
   }
 
   const manageUrl = `${proto}://${host}/termin/${result.token}`;
-  try {
-    await sendGuestBookingEmail({
-      to: parsed.value.guest.email,
-      salonName: tenant.name,
-      serviceName: result.appointment.service.name,
-      staffName: result.appointment.staff.name,
-      startsAt: result.appointment.startsAt,
-      timezone: result.appointment.timezone,
-      manageUrl,
-      requiresConfirm: result.appointment.status === 'pending',
-    });
-  } catch (error) {
-    console.error('Booking email failed', error);
-  }
+  kickOutbox(tenant.id);
 
   return Response.json(
     {
