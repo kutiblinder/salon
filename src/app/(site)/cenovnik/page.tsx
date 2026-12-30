@@ -1,45 +1,43 @@
-import { headers } from 'next/headers';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { withTenant } from '@/lib/db';
-import { resolveTenantByHost } from '@/lib/tenant';
-import { loadSiteOffers } from '@/lib/site/load';
-import { formatPrice } from '@/lib/panel/format';
+import { getSite } from '@/lib/site/data';
+import { pricesDescription, salonWithCity } from '@/lib/site/seo';
+import { PriceList } from '../_components/price-list';
 import { PriceTabs } from './price-tabs';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Cenovnik' };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await getSite();
+  if (!site) return {};
+  return {
+    title: 'Cenovnik',
+    description: pricesDescription(salonWithCity(site.salon, site.locations), site.offers),
+    alternates: { canonical: '/cenovnik' },
+  };
+}
 
 export default async function PricesPage() {
-  const tenant = await resolveTenantByHost((await headers()).get('host'));
-  if (!tenant) notFound();
-  const offers = await withTenant(tenant.id, (client) => loadSiteOffers(client, tenant.id));
+  const site = await getSite();
+  if (!site) notFound();
+  const { offers } = site;
   const locations = [...new Map(offers.map((o) => [o.locationId, o.locationName])).entries()].map(([id, name]) => ({
     id,
     name,
   }));
 
   return (
-    <main>
-      <h1 className="text-2xl font-semibold">Cenovnik</h1>
+    <main className="site-page site-narrow">
+      <h1 className="site-title">Cenovnik</h1>
       {offers.length === 0 ? (
-        <p className="mt-4 text-neutral-600">Cenovnik još nije unešen.</p>
-      ) : locations.length === 1 ? (
-        <ul className="mt-6 divide-y divide-neutral-200 rounded-lg border border-neutral-200">
-          {offers.map((o) => (
-            <li key={o.serviceId} className="px-3 py-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="font-medium">{o.name}</p>
-                <p className="shrink-0">{formatPrice(o.price, o.currency)}</p>
-              </div>
-              <p className="mt-0.5 text-sm text-neutral-600">{o.durationMin} min</p>
-              {o.description && <p className="mt-1 text-sm text-neutral-600">{o.description}</p>}
-            </li>
-          ))}
-        </ul>
+        <p className="site-muted mt-5">Cenovnik još nije unet.</p>
       ) : (
-        <div className="mt-6">
-          <PriceTabs locations={locations} offers={offers} />
-        </div>
+        <>
+          <p className="site-muted mt-3">Dodirnite uslugu da izaberete termin.</p>
+          <div className="mt-6">
+            {locations.length === 1 ? <PriceList rows={offers} /> : <PriceTabs locations={locations} offers={offers} />}
+          </div>
+        </>
       )}
     </main>
   );

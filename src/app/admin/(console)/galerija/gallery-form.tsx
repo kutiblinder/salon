@@ -53,14 +53,19 @@ function AddForm({ locations }: { locations: AdminLocation[] }) {
   );
 }
 
-function ItemForm({ item, locations }: { item: GalleryItem; locations: AdminLocation[] }) {
+function ItemForm({ item, isCover, locations }: { item: GalleryItem; isCover: boolean; locations: AdminLocation[] }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(updateImageAction, null);
   return (
     <li className="rounded-lg border border-neutral-200 bg-white p-3">
+      {isCover && (
+        <p className="mb-2 text-sm font-medium">
+          Velika slika na početnoj <span className="font-normal text-neutral-600">(i kad neko podeli link sajta)</span>
+        </p>
+      )}
       <div className="flex flex-col gap-3 sm:flex-row">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={`/api/media/${item.mediaId}`}
+          src={`/api/media/${item.mediaId}?size=s`}
           alt={item.altText ?? ''}
           className="h-28 w-full rounded-md object-cover sm:h-28 sm:w-36"
         />
@@ -145,8 +150,8 @@ export function GalleryManager({
         <p className="text-sm text-neutral-600">Još nema slika u galeriji.</p>
       ) : (
         <ul className="space-y-3">
-          {items.map((item) => (
-            <ItemForm key={item.id} item={item} locations={locations} />
+          {items.map((item, i) => (
+            <ItemForm key={item.id} item={item} isCover={i === 0} locations={locations} />
           ))}
         </ul>
       )}

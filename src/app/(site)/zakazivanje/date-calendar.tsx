@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { formatDayLabel } from '@/lib/panel/format';
 import { addDays, localDateOf, weekdayMonday0 } from '@/lib/availability/time';
 
-const WEEKDAYS = ['P', 'U', 'S', 'Č', 'P', 'S', 'N'];
+const WEEKDAYS = ['Pon', 'Uto', 'Sre', 'Čet', 'Pet', 'Sub', 'Ned'];
 const MONTHS = [
   'januar',
   'februar',
@@ -106,20 +107,20 @@ export function DateCalendar({
 
   return (
     <fieldset>
-      <legend className="text-sm font-medium">Datum</legend>
-      <div className="mt-2 max-w-sm rounded-lg border border-neutral-200 p-3">
+      <legend className="site-heading text-[1.35rem]!">Dan</legend>
+      <div className="mt-3 max-w-md rounded-md border border-(--site-line) bg-white p-3">
         <div className="mb-2 flex items-center justify-between">
-          <button type="button" className="min-h-10 px-2 text-sm disabled:opacity-30" disabled={!canPrev} onClick={() => setMonth(prevMonth)}>
+          <button type="button" aria-label="Prethodni mesec" className="size-11 text-xl disabled:opacity-30" disabled={!canPrev} onClick={() => setMonth(prevMonth)}>
             ←
           </button>
-          <p className="text-sm font-medium capitalize">
+          <p className="font-semibold capitalize" aria-live="polite">
             {MONTHS[m - 1]} {y}
           </p>
-          <button type="button" className="min-h-10 px-2 text-sm disabled:opacity-30" disabled={!canNext} onClick={() => setMonth(nextMonth)}>
+          <button type="button" aria-label="Sledeći mesec" className="size-11 text-xl disabled:opacity-30" disabled={!canNext} onClick={() => setMonth(nextMonth)}>
             →
           </button>
         </div>
-        <div className="grid grid-cols-7 gap-1 text-center text-xs text-neutral-500">
+        <div className="grid grid-cols-7 gap-1 site-muted text-center text-[0.8rem]">
           {WEEKDAYS.map((d, i) => (
             <span key={`${d}-${i}`}>{d}</span>
           ))}
@@ -135,22 +136,24 @@ export function DateCalendar({
                 type="button"
                 disabled={!available}
                 onClick={() => onChange(d)}
-                className={`min-h-10 rounded-md text-sm ${
+                aria-label={formatDayLabel(d)}
+                aria-pressed={selected}
+                className={`min-h-11 rounded-md tabular-nums ${
                   selected
-                    ? 'bg-neutral-900 text-white'
+                    ? 'bg-(--salon-primary) font-semibold text-(--salon-on-primary)'
                     : available
-                      ? 'hover:bg-neutral-100'
-                      : 'cursor-not-allowed text-neutral-300'
-                } ${inMonth ? '' : 'opacity-50'}`}
+                      ? 'bg-(--site-tint) font-semibold hover:outline-2 hover:outline-(--salon-readable)'
+                      : 'cursor-not-allowed text-neutral-400'
+                } ${inMonth || available ? '' : 'invisible'}`}
               >
                 {Number(d.slice(8))}
               </button>
             );
           })}
         </div>
-        {loading && <p className="mt-2 text-sm text-neutral-600">Učitavanje dana…</p>}
+        {loading && <p className="site-muted mt-2">Učitavanje dana…</p>}
         {!loading && open.size === 0 && (
-          <p className="mt-2 text-sm text-neutral-600">Nema slobodnih dana u ovom mesecu.</p>
+          <p className="site-muted mt-2">Nema slobodnih dana u ovom mesecu.</p>
         )}
       </div>
     </fieldset>

@@ -39,3 +39,5 @@ psql "$DATABASE_URL" -f db/prod/app_role.sql
 
 Zameni lozinku u tom fajlu pre pokretanja. `DATABASE_URL` **aplikacije** (servis `app`) stavi na
 `postgres://salon_app:...@db:5432/salon`. Migracije ostaju na vlasniku.
+
+Build slike traži internet: `next/font` tada preuzima fontove sajta (Marcellus i Figtree).

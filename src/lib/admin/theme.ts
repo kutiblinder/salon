@@ -37,6 +37,16 @@ export function textOnPrimary(hex: string): 'white' | 'black' {
   return contrast(1, l) >= contrast(l, 0) ? 'white' : 'black';
 }
 
+/** Boja salona za linkove i sitan tekst na beloj: tamni se dok ne dostigne kontrast 4.5. */
+export function readableOnWhite(hex: string): string {
+  const n = Number.parseInt(hex.slice(1), 16);
+  let rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const toHex = () => `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  // 5 umesto 4.5: sajt ima blago obojenu pozadinu, ne cisto belu
+  while (whiteTextContrast(toHex()) < 5) rgb = rgb.map((c) => Math.floor(c * 0.94));
+  return toHex();
+}
+
 /** WCAG kontrast belog teksta na datoj boji. */
 export function whiteTextContrast(hex: string): number {
   return contrast(1, luminance(hex));

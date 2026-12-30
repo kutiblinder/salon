@@ -32,7 +32,7 @@ describe('parseContentForm', () => {
       name: 'Demo',
       slug: 'demo-salon',
       status: 'published',
-      primaryColor: '#ABC',
+      primaryColor: '#ABC', schemaType: 'HairSalon',
       values: { 'home.hero_title': 'Frizer Zemun', unknown: 'x' },
     });
     assert.ok(!('error' in parsed));
@@ -45,13 +45,13 @@ describe('parseContentForm', () => {
   });
   it('odbija lose ime, slug i predugacko polje', () => {
     assert.equal(
-      (parseContentForm({ name: 'A', slug: 'demo', status: 'published', primaryColor: '', values: {} }) as { error: string }).error.includes(
+      (parseContentForm({ name: 'A', slug: 'demo', status: 'published', primaryColor: '', schemaType: 'HairSalon', values: {} }) as { error: string }).error.includes(
         'Naziv',
       ),
       true,
     );
     assert.equal(
-      (parseContentForm({ name: 'Demo', slug: 'www', status: 'published', primaryColor: '', values: {} }) as { error: string }).error.includes(
+      (parseContentForm({ name: 'Demo', slug: 'www', status: 'published', primaryColor: '', schemaType: 'HairSalon', values: {} }) as { error: string }).error.includes(
         'Poddomen',
       ),
       true,
@@ -60,7 +60,7 @@ describe('parseContentForm', () => {
       name: 'Demo',
       slug: 'demo',
       status: 'published',
-      primaryColor: '',
+      primaryColor: '', schemaType: 'HairSalon',
       values: { 'home.hero_title': 'x'.repeat(121) },
     });
     assert.ok('error' in long);
@@ -70,7 +70,7 @@ describe('parseContentForm', () => {
       name: 'Demo',
       slug: 'demo',
       status: 'published',
-      primaryColor: '',
+      primaryColor: '', schemaType: 'HairSalon',
       guestConfirmEmail: undefined,
       values: {},
     });
@@ -81,7 +81,7 @@ describe('parseContentForm', () => {
       name: 'Demo',
       slug: 'demo',
       status: 'published',
-      primaryColor: '',
+      primaryColor: '', schemaType: 'HairSalon',
       guestConfirmEmail: '1',
       values: {},
     });

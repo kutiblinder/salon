@@ -89,6 +89,7 @@ logo, boje, sadrzaj, usluge i cene. Gradi se sam vlasnik projekta, za pocetak ne
 
 Radi na backendu, jedna dobro testirana cista funkcija sa jedinicnim testovima:
 1. Smena zaposlenog na lokaciji tog dana (`schedule_exceptions` ima prednost nad `weekly_schedule`).
+   Smena se sece na posebno radno vreme objekta (`location_hour_periods`); neradan dan nema termina.
 2. Oduzmi `time_off`.
 3. Oduzmi postojece termine sa statusom `pending` i `confirmed`.
 4. U preostalim intervalima generisi pocetke u koraku `locations.slot_step_min`, samo gde cela
@@ -108,8 +109,8 @@ Pazi na kontrast boje teksta na primarnoj boji salona.
 ## Trenutno stanje (azurirati posle svakog vecog koraka)
 
 Gotovo i **provereno** na pravoj bazi (Postgres 16 u Dockeru, Next 16.5, `package-lock.json` u repou).
-`npm test`: 133 jedinicna testa; `npm run test:db`: 88 integracionih testova; typecheck i `next build` prolaze;
-migracije (001-007) prolaze na praznoj bazi.
+`npm test`: 162 jedinicna testa; `npm run test:db`: 97 integracionih testova; typecheck i `next build` prolaze;
+migracije (001-009) prolaze na praznoj bazi.
 ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
 - `src/lib/availability/`: `time.ts` (zone, DST, datumi), `schedule.ts` (`resolveShift`),
   `slots.ts` (`computeSlots`, `mergeStaffSlots`, `pickStaff`), `load.ts` (SQL upiti, `isBookableDate`).
@@ -140,6 +141,9 @@ ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
   Kod u `src/lib/panel/schedule.ts`. Zaposleni menja samo svoj raspored; sablone menja vlasnik/menadzer.
 - **Panel: odsustva** (korak 4, deo 3): `/panel/odsustva` (`time_off`: pauza / godisnji / bolovanje).
   Kod u `src/lib/panel/time-off.ts`. Zaposleni menja samo svoja.
+- **Radno vreme i napomene** (`/panel/radno-vreme`, `/admin/radno-vreme`): `location_hour_periods` (praznici, skraceno,
+  sezonsko; utice na slobodne termine) i `site_notices` (napomena na pocetnoj). Uocljiva traka na vrhu pocetne i
+  zakazivanja. Unosi vlasnik, menadzer za svoj objekat i admin. Kod u `src/lib/hours/`.
 - **Panel: zaposleni** (korak 4, deo 4): `/panel/zaposleni` (profil, lokacije, usluge, nalog
   za prijavu: novi ili veza postojeceg u salonu). Kod u `src/lib/panel/staff.ts`. Dozvola
   `staff.manage` (vlasnik). Lozinka se ne upisuje u audit log.
@@ -159,7 +163,9 @@ ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
 - **Admin: cene** (korak 5, deo 2): `/admin/cene` katalog usluga i cena/trajanje/buffer po lokaciji.
 - **Admin: galerija** (korak 5, deo 3): `/admin/galerija` WebP na disku (`STORAGE_DIR`), kvota po salonu, `/api/media/:id`.
 - **Javni sajt** (korak 6, `docs/sajt.md`): pocetna, o nama, cenovnik, galerija, kontakt, zakazivanje;
-  schema.org iz teme (HairSalon/DaySpa/NailSalon); gost: odmah confirmed ili pending ako salon trazi
+  izgled izveden iz boje salona, logo, velika slika iz galerije, traka za zakazivanje na telefonu;
+  SEO: naslovi i opisi, canonical na glavni domen, `sitemap.xml`, `robots.txt`, `noindex` za nacrt i naloge;
+  schema.org iz teme (HairSalon/DaySpa/NailSalon), po jedan lokal za svaki objekat; gost: odmah confirmed ili pending ako salon trazi
   potvrdu emailom; ulogovani klijent
   ima ime i telefon sa naloga i odmah `confirmed`; `/nalog` istorija + otkaz.
   Kalendar na zakazivanju (`GET /api/availability/dates`) ne nudi prošle, zatvorene ni popunjene dane.

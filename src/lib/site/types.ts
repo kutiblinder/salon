@@ -1,4 +1,7 @@
-export type SiteSchemaType = 'HairSalon' | 'DaySpa' | 'NailSalon';
+import type { LocationSpecialHours } from '../hours/special';
+import type { SiteSchemaType } from './business';
+
+export type { SiteSchemaType } from './business';
 
 export interface SiteSalon {
   id: string;
@@ -8,6 +11,7 @@ export interface SiteSalon {
   primaryColor: string | null;
   guestConfirmEmail: boolean;
   schemaType: SiteSchemaType;
+  logo: { mediaId: string; width: number | null; height: number | null } | null;
 }
 
 export interface SiteLocation {
@@ -17,7 +21,20 @@ export interface SiteLocation {
   city: string | null;
   phone: string | null;
   email: string | null;
+  timezone: string;
   hours: { weekday: number; opens: string; closes: string }[];
+  /** Tekuce i najavljeno posebno radno vreme */
+  special: LocationSpecialHours;
+}
+
+/** Napomena koju je salon objavio na pocetnoj. */
+export interface SiteNotice {
+  id: string;
+  /** null = ceo salon */
+  locationId: string | null;
+  body: string;
+  from: string;
+  to: string | null;
 }
 
 export interface SiteStaff {
@@ -42,6 +59,8 @@ export interface SiteGalleryItem {
   mediaId: string;
   altText: string | null;
   caption: string | null;
+  width: number | null;
+  height: number | null;
 }
 
 export interface BookingCatalog {

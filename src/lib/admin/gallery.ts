@@ -2,7 +2,8 @@ import type { PoolClient } from 'pg';
 import { writeAudit } from '../audit';
 import { sniffImage, toWebp } from '../images';
 import { isUuid } from '../panel/schedule';
-import { deleteObject, putObject } from '../storage';
+import { deleteMediaFiles } from '../media';
+import { putObject } from '../storage';
 import { AdminError, type AdminContext } from './core';
 import {
   GALLERY_MAX_ITEMS,
@@ -193,7 +194,7 @@ export async function deleteGalleryItem(client: PoolClient, ctx: AdminContext, i
     row.rows[0].media_id,
     ctx.organizationId,
   ]);
-  await deleteObject(row.rows[0].storage_key);
+  await deleteMediaFiles(row.rows[0].storage_key);
   await writeAudit(client, {
     organizationId: ctx.organizationId,
     userId: ctx.actor.userId,

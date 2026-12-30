@@ -19,10 +19,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   if (typeof token !== 'string' || !token) notFound();
 
   return (
-    <main className="mx-auto max-w-md p-6">
-      <p className="text-sm text-neutral-500">{tenant.name}</p>
-      <h1 className="mt-1 text-2xl font-semibold">Nova lozinka</h1>
-      <p className="mt-2 text-neutral-600">Posle promene bićete odjavljeni na svim uređajima.</p>
+    <main className="mx-auto max-w-md px-4 py-10">
+      <p className="text-sm text-(--site-muted)">{tenant.name}</p>
+      <h1 className="site-heading mt-1">Nova lozinka</h1>
+      <p className="mt-2 text-(--site-muted)">Posle promene bićete odjavljeni na svim uređajima.</p>
       <NewPasswordForm token={token} />
     </main>
   );

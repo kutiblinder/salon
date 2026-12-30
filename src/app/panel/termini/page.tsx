@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { availableActions } from '@/lib/appointments/status';
 import { addDays, localDateOf } from '@/lib/availability/time';
 import { loadStaffDays, scheduleWarning } from '@/lib/panel/calendar';
+import { hoursLabel } from '@/lib/hours/special';
 import { isMovable } from '@/lib/panel/move';
 import { AGREED_VIA_LABELS } from '@/lib/panel/move-types';
 import { isDate } from '@/lib/panel/schedule';
@@ -48,6 +49,7 @@ export default async function AppointmentsPage({
     };
   });
 
+  const period = [...days.values()][0]?.period ?? null;
   const allowAnyStaff = ctx.canAll('appointments.manage', location.id);
   const bookableStaff = staff.filter((s) => ctx.can('appointments.manage', { locationId: location.id, staffId: s.id }));
   const staffFilter = bookableStaff.find((s) => s.id === params.radnik)?.id ?? '';
@@ -148,6 +150,17 @@ export default async function AppointmentsPage({
           {listView ? 'Prikaži kalendar' : 'Prikaži listu'}
         </Link>
       </div>
+
+      {period && (
+        <p className="mt-4 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+          <span className="font-semibold">Posebno radno vreme: {hoursLabel(period.hours)}</span>
+          {period.note && ` · ${period.note}`}
+          {' · '}
+          <Link href="/panel/radno-vreme" className="underline">
+            Radno vreme
+          </Link>
+        </p>
+      )}
 
       <p className="mt-4 text-sm text-neutral-600">
         {locations.length > 1 && `${location.name} · `}Aktivnih termina: {active}

@@ -16,7 +16,7 @@ export default async function AdminGalleryPage() {
   return (
     <main>
       <h1 className="text-2xl font-semibold">Galerija</h1>
-      <p className="mt-1 text-neutral-600">Slike se kompresuju u WebP. Alt tekst ide na javni sajt (SEO i pristupačnost).</p>
+      <p className="mt-1 text-neutral-600">Slike se kompresuju u WebP. Alt tekst ide na javni sajt (SEO i pristupačnost). Prva slika je velika slika na početnoj; redosled menjate dugmadima Gore i Dole.</p>
       <div className="mt-6">
         <GalleryManager items={items} locations={locations} />
       </div>

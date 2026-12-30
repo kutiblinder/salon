@@ -2,45 +2,26 @@
 
 import { useState } from 'react';
 import type { SiteOffer } from '@/lib/site/types';
-import { formatPrice } from '@/lib/panel/format';
+import { PriceList } from '../_components/price-list';
 
-export function PriceTabs({
-  locations,
-  offers,
-}: {
-  locations: { id: string; name: string }[];
-  offers: SiteOffer[];
-}) {
+/** Cene svih objekata su u HTML-u (i Google ih vidi), a prikazan je samo izabrani. */
+export function PriceTabs({ locations, offers }: { locations: { id: string; name: string }[]; offers: SiteOffer[] }) {
   const [id, setId] = useState(locations[0]?.id ?? '');
-  const rows = offers.filter((o) => o.locationId === id);
   return (
     <div>
-      <div className="flex gap-1 overflow-x-auto pb-2">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Objekat">
         {locations.map((l) => (
-          <button
-            key={l.id}
-            type="button"
-            onClick={() => setId(l.id)}
-            className={`min-h-10 whitespace-nowrap rounded-md px-3 text-sm font-medium ${
-              l.id === id ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-800'
-            }`}
-          >
+          <button key={l.id} type="button" aria-pressed={l.id === id} onClick={() => setId(l.id)} className="site-choice font-semibold">
             {l.name}
           </button>
         ))}
       </div>
-      <ul className="mt-2 divide-y divide-neutral-200 rounded-lg border border-neutral-200">
-        {rows.map((o) => (
-          <li key={o.serviceId} className="px-3 py-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="font-medium">{o.name}</p>
-              <p className="shrink-0">{formatPrice(o.price, o.currency)}</p>
-            </div>
-            <p className="mt-0.5 text-sm text-neutral-600">{o.durationMin} min</p>
-            {o.description && <p className="mt-1 text-sm text-neutral-600">{o.description}</p>}
-          </li>
-        ))}
-      </ul>
+      {locations.map((l) => (
+        <section key={l.id} hidden={l.id !== id} className="mt-4">
+          <h2 className="sr-only">{l.name}</h2>
+          <PriceList rows={offers.filter((o) => o.locationId === l.id)} />
+        </section>
+      ))}
     </div>
   );
 }

@@ -35,9 +35,9 @@ export default async function AppointmentPage({ params }: { params: Promise<{ to
 
   if (!tenant || !appointment) {
     return (
-      <main className="mx-auto max-w-md p-6">
-        <h1 className="text-2xl font-semibold">Termin nije pronađen</h1>
-        <p className="mt-3 text-neutral-600">Link je neispravan ili je istekao.</p>
+      <main className="mx-auto max-w-md px-4 py-10">
+        <h1 className="site-heading">Termin nije pronađen</h1>
+        <p className="mt-3 text-(--site-muted)">Link je neispravan ili je istekao.</p>
       </main>
     );
   }
@@ -45,11 +45,11 @@ export default async function AppointmentPage({ params }: { params: Promise<{ to
   const expired = appointment.status === 'pending' && !appointment.canConfirm;
 
   return (
-    <main className="mx-auto max-w-md p-6">
-      <p className="text-sm text-neutral-500">{tenant.name}</p>
-      <h1 className="mt-1 text-2xl font-semibold">Vaš termin</h1>
+    <main className="mx-auto max-w-md px-4 py-10">
+      <p className="text-sm text-(--site-muted)">{tenant.name}</p>
+      <h1 className="site-heading mt-1">Vaš termin</h1>
 
-      <dl className="mt-6 space-y-3 rounded-lg border border-neutral-200 p-4">
+      <dl className="mt-6 space-y-3 rounded-lg border border-(--site-line) bg-white p-4">
         <Row label="Usluga" value={appointment.serviceName} />
         <Row label="Vreme" value={formatLocalDateTime(appointment.startsAt, appointment.timezone)} />
         <Row label="Radnik" value={appointment.staffName} />
@@ -69,7 +69,7 @@ export default async function AppointmentPage({ params }: { params: Promise<{ to
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4">
-      <dt className="text-neutral-500">{label}</dt>
+      <dt className="text-(--site-muted)">{label}</dt>
       <dd className="text-right font-medium">{value}</dd>
     </div>
   );

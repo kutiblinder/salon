@@ -1,13 +1,14 @@
 import { getCurrentSession } from '@/lib/auth/session';
-import { getPool, withTenant } from '@/lib/db';
+import { getPool } from '@/lib/db';
 import { isUuid } from '@/lib/panel/schedule';
+import { getMediaVariant, parseMediaSize } from '@/lib/media';
 import { getObject } from '@/lib/storage';
 import { resolveTenantByHost } from '@/lib/tenant';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/media/:id — slika salona. Dozvoljeno sa domena tog salona
+ * GET /api/media/:id?size=s|m|og|icon — bez size original. Slika salona. Dozvoljeno sa domena tog salona
  * ili adminu platforme koji je usao u taj salon.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -29,12 +30,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     session?.realm.kind === 'platform' && session.activeOrganizationId === media.organization_id;
   if (!fromSalon && !fromAdmin) return new Response(null, { status: 404 });
 
-  const body = await withTenant(media.organization_id, async () => getObject(media.storage_key));
-  if (!body) return new Response(null, { status: 404 });
+  const size = parseMediaSize(new URL(request.url).searchParams.get('size'));
+  const original = size ? null : await getObject(media.storage_key);
+  const file = size
+    ? await getMediaVariant(media.storage_key, size)
+    : original && { body: original, mime: media.mime_type };
+  if (!file) return new Response(null, { status: 404 });
 
-  return new Response(Uint8Array.from(body), {
+  return new Response(Uint8Array.from(file.body), {
     headers: {
-      'Content-Type': media.mime_type,
+      'Content-Type': file.mime,
       'Cache-Control': 'public, max-age=86400',
     },
   });
