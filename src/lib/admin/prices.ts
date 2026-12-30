@@ -137,6 +137,7 @@ export async function getService(
   };
 }
 
+/** Forma prikazuje samo aktivne objekte: cena na arhiviranom ostaje, da bi se vratila zajedno sa objektom. */
 async function replaceOffers(
   client: PoolClient,
   organizationId: string,
@@ -147,7 +148,7 @@ async function replaceOffers(
   await client.query(
     `DELETE FROM location_services ls
       USING locations l
-      WHERE ls.location_id = l.id AND l.organization_id = $1 AND ls.service_id = $2
+      WHERE ls.location_id = l.id AND l.organization_id = $1 AND l.is_active AND ls.service_id = $2
         AND NOT (ls.location_id = ANY($3::bigint[]))`,
     [organizationId, serviceId, ids],
   );
@@ -215,8 +216,9 @@ export async function updateService(
   );
   if (!prev.rows[0]) throw new AdminError('Usluga ne postoji.');
   const prevOffers = await client.query<ServiceOffer>(
-    `SELECT location_id AS "locationId", price::text AS price, duration_min AS "durationMin", buffer_min AS "bufferMin"
-       FROM location_services WHERE service_id = $1`,
+    `SELECT ls.location_id AS "locationId", ls.price::text AS price, ls.duration_min AS "durationMin", ls.buffer_min AS "bufferMin"
+       FROM location_services ls JOIN locations l ON l.id = ls.location_id AND l.is_active
+      WHERE ls.service_id = $1`,
     [input.serviceId],
   );
 

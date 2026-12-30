@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { expirePendingAppointments } from '../appointments/expire';
 import { writeAudit } from '../audit';
 import { addDays, localDateOf, zonedTimeToUtcMs } from '../availability/time';
 import { PanelError, type PanelContext } from './core';
@@ -129,7 +130,7 @@ export async function loadTimeOffConflicts(
   }>(
     `SELECT a.id, a.staff_id, a.starts_at, a.starts_at + make_interval(mins => a.duration_snapshot_min) AS ends_at,
             l.timezone, a.location_id, a.service_name_snapshot AS service,
-            coalesce(u.full_name, a.guest_name) AS name, coalesce(u.phone, a.guest_phone) AS phone
+            coalesce(a.guest_name, u.full_name) AS name, coalesce(a.guest_phone, u.phone) AS phone
        FROM appointments a
        JOIN locations l ON l.id = a.location_id
        LEFT JOIN users u ON u.id = a.client_user_id
@@ -166,6 +167,7 @@ export async function createTimeOffChecked(
   acknowledged: string[],
 ): Promise<SaveTimeOffResult> {
   requireStaffSchedule(ctx, await loadStaffInOrg(client, ctx.organizationId, input.staffId));
+  await expirePendingAppointments(client, ctx.organizationId);
   const conflicts = await loadTimeOffConflicts(client, ctx, [input.staffId], input);
   if (conflicts.some((c) => !acknowledged.includes(c.id))) return { saved: false, conflicts };
   const { id } = await createTimeOff(client, ctx, input);

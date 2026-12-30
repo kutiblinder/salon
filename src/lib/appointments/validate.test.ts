@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { BOOKING_ERRORS, bookingErrorMessage } from './messages';
 import { normalizePhone, parseClientBooking, parseGuestBooking, parseStaffBooking } from './validate';
 
 const LOC = '1';
@@ -137,4 +139,11 @@ test('parseClientBooking: ime i telefon sa forme imaju prednost nad nalogom', ()
   assert.ok(r.ok);
   assert.equal(r.value.guest.name, 'Ana Marković');
   assert.equal(r.value.guest.phone, '+381649998888');
+});
+test('svaka greska iz validacije ima svoju poruku na srpskom', () => {
+  const source = readFileSync(new URL('./validate.ts', import.meta.url), 'utf8');
+  const codes = new Set([...source.matchAll(/error: '([a-z_]+)'/g)].map((m) => m[1]));
+  assert.ok(codes.has('invalid_phone'));
+  for (const code of codes) assert.ok(BOOKING_ERRORS[code], code);
+  assert.match(bookingErrorMessage('invalid_phone'), /telefon/);
 });

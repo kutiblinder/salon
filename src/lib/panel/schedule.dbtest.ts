@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { testId } from '../test-id';
 import type { PoolClient } from 'pg';
 import { getPool, withTenant } from '../db';
-import { addDays, localDateOf } from '../availability/time';
+import { addDays, localDateOf, weekdayMonday0, zonedTimeToUtcMs } from '../availability/time';
 import { loadPanelContext, PanelError, type PanelContext, type SalonSession } from './core';
 import {
   createShiftTemplate,
@@ -16,6 +16,7 @@ import {
   updateShiftTemplate,
   upsertException,
 } from './schedule';
+import { deleteExceptionChecked, setWeeklyDayChecked, updateShiftTemplateChecked, upsertExceptionChecked } from './schedule-check';
 
 const TZ = 'Europe/Belgrade';
 const ORG = testId();
@@ -181,4 +182,84 @@ test('izmena sablona i nedeljni unos idu u audit log', async () => {
     [ORG, TPL_A],
   );
   assert.ok(audit.rows.some((r) => r.action === 'schedule.template.update'));
+});
+
+test('termini van nove smene: izmena se ne cuva bez potvrde bas za njih', async () => {
+  const VERA = testId();
+  const TPL = testId();
+  const SERVICE = testId();
+  const weekday = weekdayMonday0(DATE);
+  await getPool().query(`
+    INSERT INTO staff (id, organization_id, display_name) VALUES ('${VERA}', '${ORG}', 'Vera');
+    INSERT INTO staff_locations (staff_id, location_id) VALUES ('${VERA}', '${LOC_A}');
+    INSERT INTO services (id, organization_id, name) VALUES ('${SERVICE}', '${ORG}', 'Šišanje');
+    INSERT INTO shift_templates (id, location_id, name, starts_at, ends_at) VALUES ('${TPL}', '${LOC_A}', 'Dan', '09:00', '17:00');
+    INSERT INTO weekly_schedule (staff_id, location_id, weekday, shift_template_id) VALUES ('${VERA}', '${LOC_A}', ${weekday}, '${TPL}');`);
+  const book = async (hm: string, date = DATE) => {
+    const start = new Date(zonedTimeToUtcMs(date, hm, TZ)).toISOString();
+    const res = await getPool().query<{ id: string }>(
+      `INSERT INTO appointments (organization_id, location_id, staff_id, service_id, guest_name, guest_phone,
+         starts_at, ends_at, service_name_snapshot, price_snapshot, duration_snapshot_min, status)
+       VALUES ($1, $2, $3, $4, 'Mira', '+381641112223', $5::timestamptz, $5::timestamptz + interval '30 min', 'Šišanje', 1000, 30, 'confirmed')
+       RETURNING id`,
+      [ORG, LOC_A, VERA, SERVICE, start],
+    );
+    return res.rows[0].id;
+  };
+  const exceptions = async () =>
+    (await getPool().query(`SELECT 1 FROM schedule_exceptions WHERE staff_id = $1`, [VERA])).rowCount;
+  const off = (ack: string[]) =>
+    asUser(OWNER_USER, (c, ctx) =>
+      upsertExceptionChecked(c, ctx, { staffId: VERA, date: DATE, kind: 'off', locationId: LOC_A }, ack),
+    );
+
+  const early = await book('09:00');
+  const asked = await off([]);
+  assert.ok(!asked.saved);
+  assert.deepEqual(
+    asked.conflicts.map((c) => [c.id, c.time, c.staffName, c.clientName, c.clientPhone]),
+    [[early, '09:00', 'Vera', 'Mira', '+381641112223']],
+  );
+  assert.equal(await exceptions(), 0);
+
+  // Termin stigao posle upozorenja: stara potvrda ne vazi
+  const late = await book('16:30');
+  assert.equal((await off([early])).saved, false);
+  assert.equal((await off([early, late])).saved, true);
+  assert.equal(await exceptions(), 1);
+
+  // Vracanje na nedeljni: smena ponovo pokriva oba termina
+  const back = await asUser(OWNER_USER, (c, ctx) =>
+    deleteExceptionChecked(c, ctx, { staffId: VERA, date: DATE, locationId: LOC_A }, []),
+  );
+  assert.equal(back.saved, true);
+
+  // Kraca smena u sablonu: samo termin koji vise ne staje
+  const shorten = (ack: string[]) =>
+    asUser(OWNER_USER, (c, ctx) =>
+      updateShiftTemplateChecked(c, ctx, { templateId: TPL, name: 'Dan', start: '09:00', end: '16:00' }, ack),
+    );
+  const shorter = await shorten([]);
+  assert.ok(!shorter.saved);
+  assert.deepEqual(shorter.conflicts.map((c) => c.id), [late]);
+  assert.equal((await getPool().query(`SELECT ends_at::text AS e FROM shift_templates WHERE id = $1`, [TPL])).rows[0].e, '17:00:00');
+  assert.equal((await shorten([late])).saved, true);
+
+  // Nedeljni raspored: termin koji je vec bio van smene se ne trazi ponovo
+  const weekly = (ack: string[]) =>
+    asUser(OWNER_USER, (c, ctx) =>
+      setWeeklyDayChecked(c, ctx, { staffId: VERA, locationId: LOC_A, weekday, templateId: null }, ack),
+    );
+  const removed = await weekly([]);
+  assert.ok(!removed.saved);
+  assert.deepEqual(removed.conflicts.map((c) => c.id), [early]);
+  assert.equal((await weekly([early])).saved, true);
+
+  // Upozorenje ne zaobilazi dozvole
+  await assert.rejects(
+    asUser(ANA_USER, (c, ctx) =>
+      upsertExceptionChecked(c, ctx, { staffId: VERA, date: DATE, kind: 'off', locationId: LOC_A }, [early, late]),
+    ),
+    PanelError,
+  );
 });

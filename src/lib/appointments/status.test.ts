@@ -7,9 +7,15 @@ const PAST = NOW - 60_000;
 const FUTURE = NOW + 60_000;
 
 describe('canTransition', () => {
-  it('salon potvrdjuje samo pending termin', () => {
+  it('pogresan klik na zavrsen / nije dosao moze da se vrati na potvrdjen', () => {
+    assert.equal(canTransition('completed', 'confirmed', PAST, NOW), true);
+    assert.equal(canTransition('no_show', 'confirmed', PAST, NOW), true);
+  });
+
+  it('salon ne potvrdjuje vec potvrdjen ni otkazan termin', () => {
     assert.equal(canTransition('pending', 'confirmed', FUTURE, NOW), true);
     assert.equal(canTransition('confirmed', 'confirmed', FUTURE, NOW), false);
+    assert.equal(canTransition('cancelled_by_salon', 'confirmed', PAST, NOW), false);
     assert.equal(canTransition('cancelled_by_client', 'confirmed', FUTURE, NOW), false);
   });
 
@@ -40,8 +46,9 @@ describe('availableActions', () => {
       'no_show',
     ]);
   });
-  it('zavrsen termin nema akcija', () => {
-    assert.deepEqual(availableActions('completed', PAST, NOW), []);
+  it('zavrsen termin moze samo da se vrati, otkazan nema akcija', () => {
+    assert.deepEqual(availableActions('completed', PAST, NOW), ['confirmed']);
+    assert.deepEqual(availableActions('cancelled_by_client', PAST, NOW), []);
   });
 });
 

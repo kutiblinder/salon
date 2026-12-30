@@ -1,3 +1,5 @@
+import type { TimeOffConflict } from './time-off-types';
+
 export const WEEKDAYS = [
   { value: 0, label: 'Ponedeljak', short: 'Pon' },
   { value: 1, label: 'Utorak', short: 'Uto' },
@@ -7,6 +9,11 @@ export const WEEKDAYS = [
   { value: 5, label: 'Subota', short: 'Sub' },
   { value: 6, label: 'Nedelja', short: 'Ned' },
 ] as const;
+
+/** Zakazan termin koji ostaje van smene radnika: klijenta treba pozvati. */
+export interface ShiftConflict extends TimeOffConflict {
+  staffName?: string;
+}
 
 export interface ShiftTemplate {
   id: string;

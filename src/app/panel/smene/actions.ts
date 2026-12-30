@@ -4,19 +4,34 @@ import { refresh } from 'next/cache';
 import { PanelError, runPanelAction, type ActionResult } from '@/lib/panel/context';
 import {
   createShiftTemplate,
-  deleteException,
   deleteShiftTemplate,
   isDate,
   isUuid,
   isWeekday,
   parseShiftWindow,
   parseTemplateName,
-  setWeeklyDay,
-  updateShiftTemplate,
-  upsertException,
 } from '@/lib/panel/schedule';
+import {
+  deleteExceptionChecked,
+  setWeeklyDayChecked,
+  updateShiftTemplateChecked,
+  upsertExceptionChecked,
+  type SaveShiftResult,
+  type ShiftConflict,
+} from '@/lib/panel/schedule-check';
 
-export type FormState = ActionResult<{ message: string }> | null;
+/** conflicts: izmena NIJE sacuvana, zakazani termini bi ostali van smene */
+export type ShiftActionResult = ActionResult<{ message: string; conflicts?: ShiftConflict[] }>;
+export type FormState = ShiftActionResult | null;
+
+function outcome(result: SaveShiftResult, message: string): { message: string; conflicts?: ShiftConflict[] } {
+  return result.saved ? { message } : { message: '', conflicts: result.conflicts };
+}
+
+/** ID-jevi termina za koje je korisnik potvrdio da ce pozvati klijente. */
+function parseAcknowledged(ids: unknown): string[] {
+  return Array.isArray(ids) ? ids.map(String).filter(isUuid) : [];
+}
 
 function refreshed<T>(result: ActionResult<T>): ActionResult<T> {
   if (result.ok) refresh();
@@ -30,12 +45,13 @@ export async function saveTemplate(_prev: FormState, formData: FormData): Promis
   const window = parseShiftWindow(formData.get('startsAt'), formData.get('endsAt'));
   if (!isUuid(locationId) || !name) return { ok: false, error: 'Unesite naziv šablona (do 80 karaktera).' };
   if (!window) return { ok: false, error: 'Kraj smene mora biti posle početka, u istom danu.' };
+  const acknowledged = parseAcknowledged(formData.getAll('acknowledged'));
 
   const result = await runPanelAction(async (client, ctx) => {
     if (templateId) {
       if (!isUuid(templateId)) throw new PanelError('Neispravan zahtev.');
-      await updateShiftTemplate(client, ctx, { templateId, name, start: window.start, end: window.end });
-      return { message: 'Šablon je sačuvan.' };
+      const input = { templateId, name, start: window.start, end: window.end };
+      return outcome(await updateShiftTemplateChecked(client, ctx, input, acknowledged), 'Šablon je sačuvan.');
     }
     await createShiftTemplate(client, ctx, { locationId, name, start: window.start, end: window.end });
     return { message: 'Šablon je dodat.' };
@@ -54,21 +70,22 @@ export async function removeTemplate(templateId: string): Promise<ActionResult> 
 }
 
 /** Prazan templateId = ne radi na ovoj lokaciji. '__other__' = ne diraj drugi objekat. */
-export async function saveWeeklyDay(staffId: string, locationId: string, weekday: number, templateId: string): Promise<ActionResult> {
+export async function saveWeeklyDay(
+  staffId: string,
+  locationId: string,
+  weekday: number,
+  templateId: string,
+  acknowledged: string[],
+): Promise<ShiftActionResult> {
   if (!isUuid(staffId) || !isUuid(locationId) || !isWeekday(weekday)) {
     return { ok: false, error: 'Neispravan zahtev.' };
   }
-  if (templateId === '__other__') return { ok: true, data: undefined };
+  if (templateId === '__other__') return { ok: true, data: { message: '' } };
   if (templateId !== '' && !isUuid(templateId)) return { ok: false, error: 'Neispravan zahtev.' };
   return refreshed(
     await runPanelAction(async (client, ctx) => {
-      await setWeeklyDay(client, ctx, {
-        staffId,
-        locationId,
-        weekday,
-        templateId: templateId === '' ? null : templateId,
-      });
-      return undefined;
+      const input = { staffId, locationId, weekday, templateId: templateId === '' ? null : templateId };
+      return outcome(await setWeeklyDayChecked(client, ctx, input, parseAcknowledged(acknowledged)), '');
     }),
   );
 }
@@ -84,24 +101,29 @@ export async function saveException(_prev: FormState, formData: FormData): Promi
   }
   if (kind !== 'off' && kind !== 'shift') return { ok: false, error: 'Izaberite vrstu izuzetka.' };
   if (kind === 'shift' && !isUuid(templateId)) return { ok: false, error: 'Izaberite šablon smene.' };
+  const acknowledged = parseAcknowledged(formData.getAll('acknowledged'));
 
   const result = await runPanelAction(async (client, ctx) => {
-    if (kind === 'off') {
-      await upsertException(client, ctx, { staffId, date, kind: 'off', locationId });
-    } else {
-      await upsertException(client, ctx, { staffId, date, kind: 'shift', locationId, templateId });
-    }
-    return { message: 'Izuzetak je sačuvan.' };
+    const input =
+      kind === 'off'
+        ? { staffId, date, kind: 'off' as const, locationId }
+        : { staffId, date, kind: 'shift' as const, locationId, templateId };
+    return outcome(await upsertExceptionChecked(client, ctx, input, acknowledged), 'Izuzetak je sačuvan.');
   });
   return refreshed(result);
 }
 
-export async function removeException(staffId: string, date: string, locationId: string): Promise<ActionResult> {
+export async function removeException(
+  staffId: string,
+  date: string,
+  locationId: string,
+  acknowledged: string[],
+): Promise<ShiftActionResult> {
   if (!isUuid(staffId) || !isDate(date) || !isUuid(locationId)) return { ok: false, error: 'Neispravan zahtev.' };
   return refreshed(
     await runPanelAction(async (client, ctx) => {
-      await deleteException(client, ctx, { staffId, date, locationId });
-      return undefined;
+      const input = { staffId, date, locationId };
+      return outcome(await deleteExceptionChecked(client, ctx, input, parseAcknowledged(acknowledged)), '');
     }),
   );
 }

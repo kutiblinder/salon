@@ -45,6 +45,8 @@ function createAuth() {
       allowedHosts: authAllowedHosts(),
       protocol: process.env.NODE_ENV === 'production' ? 'https' : 'http',
     },
+    // Ime i telefon menja samo /nalog (updateClientProfile), uz proveru broja
+    disabledPaths: ['/update-user'],
     trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
     database: realmScopedAdapter(kyselyAdapter(db, { type: 'postgres', transaction: true })),
     advanced: {
@@ -126,18 +128,6 @@ function createAuth() {
         if (realm.kind === 'platform' && ctx.path === '/request-password-reset') {
           throw new APIError('FORBIDDEN', { message: 'Nova lozinka se na platformi pravi skriptom.' });
         }
-        if (ctx.path === '/sign-in/email' && realm.kind === 'salon') {
-          const email = (ctx.body as { email?: unknown } | undefined)?.email;
-          if (typeof email === 'string') {
-            const client = await getPool().connect();
-            try {
-              const denied = await loginDeniedReason(client, { organizationId: realm.organizationId, email });
-              if (denied) throw new APIError('FORBIDDEN', { message: denied });
-            } finally {
-              client.release();
-            }
-          }
-        }
         if (ctx.path !== '/sign-up/email') return;
         // Na domenu platforme nema javne registracije (nalog admina pravi skripta)
         if (realm.kind === 'platform') {
@@ -160,6 +150,7 @@ function createAuth() {
       },
       session: {
         create: {
+          // Posle provere lozinke: ko ne zna lozinku ne sme da sazna da je nalog deaktiviran
           before: async (session) => {
             const realm = currentRealm();
             if (realm.kind !== 'salon') return;

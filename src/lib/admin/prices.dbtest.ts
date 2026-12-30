@@ -126,6 +126,44 @@ test('skidanje lokacije brise ponudu; dodavanje na B upisuje cenu', async () => 
   assert.equal(audit.rowCount, 1);
 });
 
+test('izmena usluge ne dira cenu na arhiviranom objektu', async () => {
+  const created = await asAdmin(ORG, (client, ctx) =>
+    createService(client, ctx, {
+      name: 'Pranje',
+      description: null,
+      sortOrder: 0,
+      offers: [
+        { locationId: LOC_A, price: '500.00', durationMin: 15, bufferMin: 0 },
+        { locationId: LOC_B, price: '700.00', durationMin: 20, bufferMin: 5 },
+      ],
+    }),
+  );
+  await getPool().query('UPDATE locations SET is_active = false WHERE id = $1', [LOC_B]);
+  try {
+    await asAdmin(ORG, (client, ctx) =>
+      updateService(client, ctx, {
+        serviceId: created.id,
+        name: 'Pranje kose',
+        description: null,
+        isActive: true,
+        sortOrder: 0,
+        offers: [{ locationId: LOC_A, price: '550.00', durationMin: 15, bufferMin: 0 }],
+      }),
+    );
+  } finally {
+    await getPool().query('UPDATE locations SET is_active = true WHERE id = $1', [LOC_B]);
+  }
+  const rows = await getPool().query(
+    `SELECT location_id, price::text AS price, duration_min, buffer_min FROM location_services
+      WHERE service_id = $1 ORDER BY price`,
+    [created.id],
+  );
+  assert.deepEqual(rows.rows, [
+    { location_id: LOC_A, price: '550.00', duration_min: 15, buffer_min: 0 },
+    { location_id: LOC_B, price: '700.00', duration_min: 20, buffer_min: 5 },
+  ]);
+});
+
 test('lokacija drugog salona se odbija; lista vidi samo svoj katalog', async () => {
   await assert.rejects(
     asAdmin(ORG, (client, ctx) =>

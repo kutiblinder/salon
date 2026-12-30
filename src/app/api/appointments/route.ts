@@ -2,6 +2,7 @@ import { withTenant } from '@/lib/db';
 import { resolveTenantByHost } from '@/lib/tenant';
 import { getCurrentSession } from '@/lib/auth/session';
 import { createClientAppointment, createGuestAppointment } from '@/lib/appointments/create';
+import { bookingErrorMessage } from '@/lib/appointments/messages';
 import { parseClientBooking, parseGuestBooking } from '@/lib/appointments/validate';
 import { kickOutbox } from '@/lib/email/kick';
 import { clientKey, rateLimit } from '@/lib/rate-limit';
@@ -13,19 +14,29 @@ const MESSAGES = {
   slot_unavailable: 'Ovaj termin više nije dostupan. Izaberite drugi termin.',
 };
 
+const HOUR_MS = 60 * 60 * 1000;
+
+function tooMany() {
+  return Response.json({ error: 'rate_limited', message: 'Previše zahteva. Sačekajte pa pokušajte ponovo.' }, { status: 429 });
+}
+
+function invalid(error: string) {
+  return Response.json({ error, message: bookingErrorMessage(error) }, { status: 400 });
+}
+
 /**
  * POST /api/appointments: gost ili ulogovani klijent. Salon iz Host headera.
  */
 export async function POST(request: Request) {
-  if (!rateLimit(`book:${clientKey(request)}`, 10, 60 * 60 * 1000)) {
-    return Response.json({ error: 'rate_limited', message: 'Previše zahteva. Sačekajte pa pokušajte ponovo.' }, { status: 429 });
-  }
+  // Grub limit za sve zahteve; 10 zakazivanja na sat broji samo ispravno popunjene (greska u broju ih ne trosi)
+  const ip = clientKey(request);
+  if (!rateLimit(`book-try:${ip}`, 100, HOUR_MS)) return tooMany();
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return Response.json({ error: 'invalid_body' }, { status: 400 });
+    return invalid('invalid_body');
   }
 
   const host = request.headers.get('host');
@@ -48,7 +59,8 @@ export async function POST(request: Request) {
       phone: session.user.phone,
       email: session.user.email,
     });
-    if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
+    if (!parsed.ok) return invalid(parsed.error);
+    if (!rateLimit(`book:${ip}`, 10, HOUR_MS)) return tooMany();
     const result = await withTenant(tenant.id, (client) =>
       createClientAppointment(client, tenant.id, parsed.value, Date.now(), session.user.id),
     );
@@ -61,7 +73,8 @@ export async function POST(request: Request) {
   }
 
   const parsed = parseGuestBooking(body);
-  if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
+  if (!parsed.ok) return invalid(parsed.error);
+  if (!rateLimit(`book:${ip}`, 10, HOUR_MS)) return tooMany();
 
   const result = await withTenant(tenant.id, (client) =>
     createGuestAppointment(client, tenant.id, parsed.value, Date.now()),

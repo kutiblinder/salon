@@ -6,6 +6,8 @@ export interface AuditLogItem {
   action: string;
   objectType: string;
   objectId: string | null;
+  /** Naziv objekta (usluga, radnik, termin...); null = prikazi ID */
+  objectName: string | null;
   oldValue: unknown;
   newValue: unknown;
   actorName: string | null;
@@ -58,12 +60,13 @@ export const ACTION_LABELS: Record<string, string> = {
   'locations.restore': 'Objekat vraćen iz arhive',
   'staff.delete': 'Obrisan zaposleni',
   'user.create': 'Novi nalog',
+  'account.update': 'Klijent izmenio svoje podatke',
 };
 
 export const OBJECT_TYPE_LABELS: Record<string, string> = {
   appointment: 'termin',
   client_note: 'beleška',
-  domain: 'domen',
+  organization_domain: 'domen',
   gallery_item: 'slika',
   location: 'objekat',
   location_hour_period: 'radno vreme',

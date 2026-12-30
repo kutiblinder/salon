@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { testId } from '../test-id';
 import { getPool, withTenant } from '../db';
 import { addDays, localDateOf, zonedTimeToUtcMs } from '../availability/time';
-import { getAvailability } from '../availability/load';
+import { getAvailability, getOpenDates } from '../availability/load';
 import { PENDING_TTL_MIN, createClientAppointment, createGuestAppointment } from './create';
 import { expirePendingAppointments } from './expire';
 import { cancelByToken, confirmByToken, getAppointmentByToken } from './manage';
@@ -178,6 +178,34 @@ test('istekao pending termin se otkazuje i oslobadja slot', async () => {
     getAvailability(c, { organizationId: ORG, locationId: LOC, serviceId: SERVICE, staffId: ANA, date: DATE, nowMs: Date.now() }),
   );
   assert.ok(avail?.slots.some((s) => Date.parse(s.start) === start));
+});
+
+test('istekla rezervacija ne blokira termin ni pre pozadinskog posla', async () => {
+  const date = addDays(DATE, 1);
+  const start = zonedTimeToUtcMs(date, '10:00', TZ);
+  const r = await book(start, ANA);
+  assert.ok(r.ok);
+  const setPending = (expires: string) =>
+    getPool().query(
+      `UPDATE appointments SET status = 'pending', confirmed_at = NULL, starts_at = $2, ends_at = $3,
+              pending_expires_at = now() + $4::interval WHERE id = $1`,
+      // Ceo dan zauzet, da se vidi i u listi otvorenih dana
+      [r.appointment.id, new Date(zonedTimeToUtcMs(date, '08:00', TZ)), new Date(zonedTimeToUtcMs(date, '18:00', TZ)), expires],
+    );
+  const query = { organizationId: ORG, locationId: LOC, serviceId: SERVICE, staffId: ANA, nowMs: Date.now() };
+  const free = () => withTenant(ORG, async (c) => (await getAvailability(c, { ...query, date }))?.slots.length ?? 0);
+  const open = () => withTenant(ORG, async (c) => JSON.stringify(await getOpenDates(c, { ...query, from: date, to: date })).includes(date));
+
+  await setPending('10 min');
+  assert.equal(await free(), 0);
+  assert.equal(await open(), false);
+  await setPending('-1 second');
+  assert.ok((await free()) > 0);
+  assert.equal(await open(), true);
+
+  const managed = await withTenant(ORG, (c) => getAppointmentByToken(c, ORG, r.token));
+  assert.deepEqual([managed?.status, managed?.canConfirm, managed?.canCancel], ['pending', false, false]);
+  assert.ok((await book(start, ANA)).ok);
 });
 
 test('termin van smene ili van mreze koraka se odbija', async () => {

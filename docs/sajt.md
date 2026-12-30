@@ -17,7 +17,7 @@ Isti izgled za sve salone. Tenant iz `Host` headera, nikad iz URL parametra.
   Kalendar ne nudi prošle dane, dane bez smene i dane bez slobodnog slota.
   Posle izbora dana i vremena stranica sama dolazi do sledećeg koraka. Ako termin neko zauzme u međuvremenu,
   slobodna vremena se osvežavaju uz poruku.
-- `/prijava`, `/registracija`, `/nalog` (istorija + „Zakaži isto“ + otkaz)
+- `/prijava`, `/registracija`, `/nalog` (istorija + „Zakaži isto“ + otkaz uz potvrdu + izmena imena i telefona)
 - `/privatnost`
 
 ## Pravila
@@ -28,7 +28,7 @@ Isti izgled za sve salone. Tenant iz `Host` headera, nikad iz URL parametra.
 - Gost (bez naloga): ime, prezime, telefon i email. Ako salon ima `guest_confirm_email`, termin je
   `pending` dok gost ne potvrdi linkom (1 sat); inače odmah `confirmed` + email sa otkazom.
   Ulogovani klijent: ime i telefon sa naloga, odmah `confirmed`, `client_user_id`.
-- Limit: 10 `POST /api/appointments` po IP-u na sat.
+- Limit: 10 ispravno popunjenih `POST /api/appointments` po IP-u na sat (`docs/zakazivanje.md`).
 
 ## Izgled
 

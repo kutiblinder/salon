@@ -174,3 +174,34 @@ test('gost-termin sa sajta je odmah potvrdjen', async () => {
   assert.equal(row.rows[0].pending_expires_at, null);
   assert.equal(row.rows[0].consent, true);
 });
+
+test('pogresan klik na "nije dosao" se vraca, bez nove poruke klijentu', async () => {
+  const past = async () => {
+    const created = await asUser(OWNER_USER, (client, ctx) =>
+      createAppointmentByStaff(client, ctx, { ...booking('16:00', BOJAN), guest: { name: 'Gost', phone: '+381641234567', email: 'gost@test.rs' } }, Date.now()),
+    );
+    await getPool().query(
+      `UPDATE appointments SET starts_at = now() - interval '2 hours', ends_at = now() - interval '90 min' WHERE id = $1`,
+      [created.id],
+    );
+    return created.id;
+  };
+  const set = (id: string, to: 'confirmed' | 'no_show' | 'cancelled_by_salon') =>
+    asUser(OWNER_USER, (client, ctx) => setAppointmentStatus(client, ctx, id, to, Date.now()));
+  const mails = async (id: string) =>
+    (await getPool().query(`SELECT 1 FROM email_outbox WHERE appointment_id = $1`, [id])).rowCount;
+
+  const id = await past();
+  const before = await mails(id);
+  await set(id, 'no_show');
+  await set(id, 'confirmed');
+  assert.equal((await getPool().query(`SELECT status FROM appointments WHERE id = $1`, [id])).rows[0].status, 'confirmed');
+  assert.equal(await mails(id), before);
+
+  // Dok je stajalo "nije dosao", to vreme je zauzeo drugi termin
+  await set(id, 'no_show');
+  const other = await past();
+  await assert.rejects(set(id, 'confirmed'), /drugi termin/);
+  assert.equal((await getPool().query(`SELECT status FROM appointments WHERE id = $1`, [id])).rows[0].status, 'no_show');
+  await set(other, 'cancelled_by_salon');
+});

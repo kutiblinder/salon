@@ -35,7 +35,6 @@ test('objavljen salon i aktivan zaposleni smeju da se prijave', async () => {
   const client = await getPool().connect();
   try {
     assert.equal(await loginDeniedReason(client, { organizationId: ORG, userId: STAFF_USER }), null);
-    assert.equal(await loginDeniedReason(client, { organizationId: ORG, email: 'radnik-acc@test.rs' }), null);
   } finally {
     client.release();
   }
@@ -61,7 +60,7 @@ test('neaktivan salon: niko se ne prijavljuje', async () => {
   const client = await getPool().connect();
   try {
     assert.match((await loginDeniedReason(client, { organizationId: ORG, userId: OWNER })) ?? '', /dostupan/);
-    assert.match((await loginDeniedReason(client, { organizationId: ORG, email: 'radnik-acc@test.rs' })) ?? '', /dostupan/);
+    assert.match((await loginDeniedReason(client, { organizationId: ORG, userId: STAFF_USER })) ?? '', /dostupan/);
   } finally {
     client.release();
   }

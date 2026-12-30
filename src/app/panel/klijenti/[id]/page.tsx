@@ -36,6 +36,19 @@ export default async function ClientCardPage({ params }: { params: Promise<{ id:
         {card.email && ` · ${card.email}`}
         {card.hasAccount && ' · ima nalog'}
       </p>
+      {card.otherPhones.length > 0 && (
+        <p className="mt-3 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+          Ovaj nalog je zakazivao i sa drugog broja. Termini i beleške su u posebnom kartonu:{' '}
+          {card.otherPhones.map((o, i) => (
+            <span key={o.phone}>
+              {i > 0 && ', '}
+              <Link href={`/panel/klijenti/${o.appointmentId}`} className="font-medium underline">
+                {o.phone}
+              </Link>
+            </span>
+          ))}
+        </p>
+      )}
       <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
         {[
           ['Dolazaka', card.completed],

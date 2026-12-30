@@ -10,6 +10,13 @@ export const MIN_NOTICE_MIN = 30;
 /** Koliko dana unapred se moze zakazati. */
 export const MAX_DAYS_AHEAD = 90;
 
+/**
+ * Zauzeto: pending + confirmed (isto kao exclusion constraint u bazi), osim rezervacije kojoj je istekao rok.
+ * Nju upis termina prvo prebaci u otkazane (expirePendingAppointments), pa ne zavisi od pozadinskog posla.
+ */
+const BUSY = `status IN ('pending', 'confirmed')
+        AND NOT (status = 'pending' AND coalesce(pending_expires_at < now(), false))`;
+
 /** Da li je lokalni datum lokacije u dozvoljenom prozoru (danas ... danas + MAX_DAYS_AHEAD). */
 export function isBookableDate(date: string, nowMs: number, timezone: string): boolean {
   const today = localDateOf(nowMs, timezone);
@@ -164,14 +171,13 @@ export async function getAvailability(
     windowParams,
   );
 
-  // Zauzeto: pending + confirmed (isto kao exclusion constraint u bazi)
   const busyRes = await client.query<IntervalRow>(
     `SELECT staff_id,
             floor(extract(epoch FROM starts_at) * 1000)::bigint::text AS s,
             floor(extract(epoch FROM ends_at) * 1000)::bigint::text AS e
        FROM appointments
       WHERE organization_id = $4 AND staff_id = ANY($1::bigint[])
-        AND status IN ('pending', 'confirmed')
+        AND ${BUSY}
         AND ($5::bigint IS NULL OR id <> $5::bigint)
         AND during && tstzrange($2::timestamptz, $3::timestamptz)`,
     [...windowParams, q.organizationId, q.excludeAppointmentId ?? null],
@@ -283,7 +289,7 @@ export async function getOpenDates(
             floor(extract(epoch FROM ends_at) * 1000)::bigint::text AS e
        FROM appointments
       WHERE organization_id = $4 AND staff_id = ANY($1::bigint[])
-        AND status IN ('pending', 'confirmed')
+        AND ${BUSY}
         AND during && tstzrange($2::timestamptz, $3::timestamptz)`,
     [...windowParams, q.organizationId],
   );
