@@ -6,6 +6,7 @@ import { queueAppointmentEmails } from '../email/appointments';
 import { expirePendingAppointments } from '../appointments/expire';
 import { canTransition, type AppointmentStatus, type PanelStatusAction } from '../appointments/status';
 import { PanelError, type PanelContext, type PanelLocation } from './core';
+import type { AgreedVia } from './move-types';
 
 export interface DayAppointment {
   id: string;
@@ -23,6 +24,16 @@ export interface DayAppointment {
   clientNote: string | null;
   /** Uneo ga je salon (telefonom/licno), a ne klijent sa sajta */
   enteredBySalon: boolean;
+  /** Poslednje premestanje: odakle, ko je pitao klijenta i kako */
+  lastMove: LastMove | null;
+}
+
+export interface LastMove {
+  oldStaffName: string;
+  oldStartsAt: string;
+  agreedVia: AgreedVia;
+  movedBy: string | null;
+  movedAt: string;
 }
 
 export interface LocationStaff {
@@ -91,13 +102,18 @@ export async function loadDayAppointments(
     client_email: string | null;
     client_note: string | null;
     created_by_user_id: string | null;
+    last_move: LastMove | null;
   }>(
     `SELECT a.id, a.staff_id, st.display_name AS staff_name, a.starts_at, a.ends_at, a.status,
             a.service_name_snapshot, a.duration_snapshot_min, a.price_snapshot::text AS price,
             coalesce(u.full_name, a.guest_name) AS client_name,
             coalesce(u.phone, a.guest_phone) AS client_phone,
             coalesce(u.email, a.guest_email)::text AS client_email,
-            a.client_note, a.created_by_user_id
+            a.client_note, a.created_by_user_id,
+            (SELECT json_build_object('oldStaffName', m.old_staff_name, 'oldStartsAt', m.old_starts_at,
+                                      'agreedVia', m.agreed_via, 'movedBy', mu.full_name, 'movedAt', m.created_at)
+               FROM appointment_moves m LEFT JOIN users mu ON mu.id = m.moved_by_user_id
+              WHERE m.appointment_id = a.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_move
        FROM appointments a
        JOIN staff st ON st.id = a.staff_id AND st.organization_id = a.organization_id
        LEFT JOIN users u ON u.id = a.client_user_id AND u.organization_id = a.organization_id
@@ -126,6 +142,7 @@ export async function loadDayAppointments(
         clientEmail: showContact ? r.client_email : null,
         clientNote: r.client_note,
         enteredBySalon: r.created_by_user_id !== null,
+        lastMove: r.last_move,
       };
     });
 }

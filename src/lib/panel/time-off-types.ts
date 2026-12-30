@@ -18,6 +18,21 @@ export interface TimeOffStaff {
   locationIds: string[];
 }
 
+/** Aktivan termin u periodu odsustva: klijenta treba pozvati. */
+export interface TimeOffConflict {
+  id: string;
+  staffId: string;
+  startsAt: string;
+  endsAt: string;
+  /** Lokalni datum i vreme za prikaz i link */
+  date: string;
+  time: string;
+  locationId: string;
+  serviceName: string;
+  clientName: string;
+  clientPhone: string | null;
+}
+
 export interface TimeOffRow {
   id: string;
   staffId: string;

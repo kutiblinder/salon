@@ -25,6 +25,8 @@ export interface AvailabilityQuery {
   nowMs: number;
   /** Najmanje vreme unapred; podrazumevano MIN_NOTICE_MIN (osoblje u panelu: 0) */
   minNoticeMin?: number;
+  /** Termin koji se premesta: ne racuna se kao zauzet */
+  excludeAppointmentId?: string;
 }
 
 export interface AvailabilityResult {
@@ -168,8 +170,9 @@ export async function getAvailability(
        FROM appointments
       WHERE organization_id = $4 AND staff_id = ANY($1::bigint[])
         AND status IN ('pending', 'confirmed')
+        AND ($5::bigint IS NULL OR id <> $5::bigint)
         AND during && tstzrange($2::timestamptz, $3::timestamptz)`,
-    [...windowParams, q.organizationId],
+    [...windowParams, q.organizationId, q.excludeAppointmentId ?? null],
   );
 
   const timeOffByStaff = groupIntervals(timeOffRes.rows);

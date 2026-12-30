@@ -13,6 +13,10 @@ export default function PrivacyPage() {
         otkazivanje termina i, ako je uključeno, za obaveštenja emailom.
       </p>
       <p>
+        Salon vodi istoriju tvojih termina i može da zapiše kratku belešku važnu za uslugu (npr. boja ili alergija).
+        Beleške vidi samo salon, a možeš da zatražiš uvid ili brisanje.
+      </p>
+      <p>
         Gost-termin možeš da otkažeš linkom iz poruke, bez naloga. Nalog možeš da zatražiš da se obriše tako što
         pišeš salonu. Termini se čuvaju zbog evidencije rada salona.
       </p>

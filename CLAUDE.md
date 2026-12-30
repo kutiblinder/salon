@@ -108,8 +108,8 @@ Pazi na kontrast boje teksta na primarnoj boji salona.
 ## Trenutno stanje (azurirati posle svakog vecog koraka)
 
 Gotovo i **provereno** na pravoj bazi (Postgres 16 u Dockeru, Next 16.5, `package-lock.json` u repou).
-`npm test`: 129 jedinicnih testova; `npm run test:db`: 74 integraciona testa; typecheck i `next build` prolaze;
-migracije (001-006) prolaze na praznoj bazi.
+`npm test`: 133 jedinicna testa; `npm run test:db`: 86 integracionih testova; typecheck i `next build` prolaze;
+migracije (001-007) prolaze na praznoj bazi.
 ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
 - `src/lib/availability/`: `time.ts` (zone, DST, datumi), `schedule.ts` (`resolveShift`),
   `slots.ts` (`computeSlots`, `mergeStaffSlots`, `pickStaff`), `load.ts` (SQL upiti, `isBookableDate`).
@@ -170,6 +170,10 @@ ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
 - **Poruke** (`docs/poruke.md`): `email_outbox` u istoj transakciji kao termin, slanje posle odgovora i
   `npm run jobs:emails` (podsetnik dan ranije). Potvrda emaila (nije obavezna) i zaboravljena lozinka na sajtu
   salona. `/admin/poruke` prikazuje poruke; bez `RESEND_API_KEY` se nista ne salje. Kod u `src/lib/email/`.
+- **Panel: kalendar, premestanje, klijenti** (`docs/panel.md`): dan po satima i radniku, `/panel/klijenti`
+  (karton po telefonu, beleske), upozorenje kad odsustvo ili smena ne odgovara zakazanom terminu.
+  **Termin se premesta samo uz pristanak klijenta** (salon ga pita, npr. telefonom, narocito za drugog
+  radnika): upozorenje u aplikaciji + obavezna potvrda na backendu + trag u `appointment_moves`.
 
 Poznate odluke i ogranicenja algoritma:
 - `appointments.ends_at` = pocetak + trajanje + buffer; sama usluga mora da stane u smenu, buffer ne mora.
@@ -225,4 +229,5 @@ Reset baze: `docker compose down -v`, pa `up -d` i `npm run db:migrate`.
 - Pre zavrsetka zadatka pokreni `npm test` i `npm run typecheck`; za bazu proveri da migracije prolaze na praznoj bazi.
 - Licni podaci klijenata (ime, telefon, email): minimum potrebnog, politika privatnosti i saglasnost
   (srpski Zakon o zastiti podataka o licnosti, GDPR ako se cilja EU).
-- Odluke koje nisu ovde navedene dokumentuj u `docs/`.
+- Odluke koje nisu ovde navedene dokumentuj u `docs/`. Svaka promena ponasanja ide u dokumentaciju u istom
+  zadatku, a pravilo koje korisnik mora da postuje i kao upozorenje u samoj aplikaciji.

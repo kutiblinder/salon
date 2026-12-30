@@ -3,10 +3,11 @@
 import { refresh } from 'next/cache';
 import { PanelError, runPanelAction, type ActionResult } from '@/lib/panel/context';
 import { isDate, isUuid } from '@/lib/panel/schedule';
-import { breakRange, createTimeOff, deleteTimeOff, fullDayRange, parseNote } from '@/lib/panel/time-off';
-import { isTimeOffKind } from '@/lib/panel/time-off-types';
+import { breakRange, createTimeOffChecked, deleteTimeOff, fullDayRange, parseNote } from '@/lib/panel/time-off';
+import { isTimeOffKind, type TimeOffConflict } from '@/lib/panel/time-off-types';
 
-export type FormState = ActionResult<{ message: string }> | null;
+/** conflicts: odsustvo NIJE sacuvano, radnik ima termine u tom periodu */
+export type FormState = ActionResult<{ message: string; conflicts?: TimeOffConflict[] }> | null;
 
 function refreshed<T>(result: ActionResult<T>): ActionResult<T> {
   if (result.ok) refresh();
@@ -24,6 +25,7 @@ export async function saveTimeOff(_prev: FormState, formData: FormData): Promise
   const note = parseNote(formData.get('note'));
   if (note === undefined) return { ok: false, error: 'Napomena je predugačka.' };
 
+  const acknowledged = formData.getAll('acknowledged').map(String).filter(isUuid);
   const result = await runPanelAction(async (client, ctx) => {
     const tz = timezoneOf(ctx.locations);
     let range: { startMs: number; endMs: number } | null;
@@ -37,8 +39,13 @@ export async function saveTimeOff(_prev: FormState, formData: FormData): Promise
       range = fullDayRange(from, to, tz);
       if (!range) throw new PanelError('Završni datum ne može biti pre početnog.');
     }
-    await createTimeOff(client, ctx, { staffId, kind, startMs: range.startMs, endMs: range.endMs, note });
-    return { message: 'Odsustvo je sačuvano.' };
+    const saved = await createTimeOffChecked(
+      client,
+      ctx,
+      { staffId, kind, startMs: range.startMs, endMs: range.endMs, note },
+      acknowledged,
+    );
+    return saved.saved ? { message: 'Odsustvo je sačuvano.' } : { message: '', conflicts: saved.conflicts };
   });
   return refreshed(result);
 }

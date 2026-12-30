@@ -27,9 +27,11 @@ Vidi se u `/admin/poruke` (lokalno i sa linkom) i u konzoli servera. Za pravo sl
 | Termin koji unese salon | potvrda (ako ima email) | ništa |
 | Otkaže klijent | potvrda otkaza | obaveštenje (ako je termin bio potvrđen) |
 | Otkaže salon | obaveštenje | ništa |
+| Salon premesti termin (uz pristanak klijenta) | staro i novo vreme/radnik + link za otkaz | stari i novi radnik, osim onog ko premešta |
 | Dan ranije | podsetnik + link za otkaz | ništa |
 
 - Salon = email objekta (ako ga nema, vlasnici) i radnik kod kog je termin, ako ima nalog.
-- Podsetnik ne dobijaju termini zakazani manje od 36 h unapred. Otkaz povlači poruke koje čekaju.
+- Podsetnik ne dobijaju termini zakazani manje od 36 h unapred. Otkaz i premeštanje povlače poruke koje čekaju;
+  premešten termin dobija nov podsetnik za novo vreme.
 - Ime i napomena gosta ne idu u poruku klijentu: formu može da popuni bilo ko, za tuđ email.
 - Linkovi vode na proveren custom domen salona, inače na poddomen.

@@ -18,6 +18,9 @@ export const ACTION_LABELS: Record<string, string> = {
   'organization.create': 'Novi salon',
   'organization.delete': 'Obrisan salon',
   'appointment.create': 'Novi termin',
+  'appointment.move': 'Premešten termin (klijent pristao)',
+  'client_note.create': 'Nova beleška o klijentu',
+  'client_note.delete': 'Obrisana beleška o klijentu',
   'appointment.status': 'Promena statusa termina',
   'content.update': 'Izmena sadržaja',
   'domains.add': 'Dodat domen',
@@ -49,6 +52,7 @@ export const ACTION_LABELS: Record<string, string> = {
 
 export const OBJECT_TYPE_LABELS: Record<string, string> = {
   appointment: 'termin',
+  client_note: 'beleška',
   domain: 'domen',
   gallery_item: 'slika',
   location: 'objekat',

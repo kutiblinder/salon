@@ -1,24 +1,58 @@
 'use client';
 
+import Link from 'next/link';
 import { startTransition, useActionState, useState } from 'react';
 import { formatTimeOffRange } from '@/lib/panel/format';
-import { TIME_OFF_LABELS, type TimeOffKind, type TimeOffRow, type TimeOffStaff } from '@/lib/panel/time-off-types';
+import { TIME_OFF_LABELS, type TimeOffConflict, type TimeOffKind, type TimeOffRow, type TimeOffStaff } from '@/lib/panel/time-off-types';
 import { removeTimeOff, saveTimeOff, type FormState } from './actions';
 
 const inputClass = 'mt-1 block w-full rounded-md border border-neutral-300 px-3 py-2 text-base';
 
+/** Termini koji ostaju zakazani: salon mora da pozove svakog klijenta. */
+function ConflictList({ conflicts }: { conflicts: TimeOffConflict[] }) {
+  return (
+    <ul className="mt-2 space-y-1">
+      {conflicts.map((c) => {
+        const [y, m, d] = c.date.split('-').map(Number);
+        return (
+          <li key={c.id}>
+            <Link href={`/panel/termini?lokacija=${c.locationId}&datum=${c.date}&termin=${c.id}`} className="font-medium underline">
+              {d}.{m}.{y}. u {c.time}, {c.clientName}
+            </Link>
+            {` · ${c.serviceName}`}
+            {c.clientPhone && (
+              <>
+                {' · '}
+                <a href={`tel:${c.clientPhone}`} className="underline">
+                  {c.clientPhone}
+                </a>
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function TimeOffForm({
   staff,
   entries,
+  conflicts,
   timezone,
 }: {
   staff: TimeOffStaff[];
   entries: TimeOffRow[];
+  /** Po odsustvu: termini koji su i dalje zakazani u to vreme */
+  conflicts: Record<string, TimeOffConflict[]>;
   timezone: string;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(saveTimeOff, null);
   const [kind, setKind] = useState<TimeOffKind>('vacation');
   const [error, setError] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<FormState>(null);
+  // Upozorenje vazi samo za podatke za koje je dobijeno; svaka izmena forme ga sklanja
+  const warning = state?.ok && state !== dismissed ? (state.data.conflicts ?? []) : [];
 
   return (
     <div className="space-y-6">
@@ -51,6 +85,13 @@ export function TimeOffForm({
               >
                 Obriši
               </button>
+              {(conflicts[row.id]?.length ?? 0) > 0 && (
+                <div role="alert" className="w-full rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+                  <p className="font-semibold">Zakazani termini u ovom periodu: {conflicts[row.id].length}</p>
+                  <p>Pozovite klijente i dogovorite drugo vreme ili drugog radnika.</p>
+                  <ConflictList conflicts={conflicts[row.id]} />
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -63,6 +104,7 @@ export function TimeOffForm({
         </p>
         <form
           className="mt-4 grid gap-3 sm:grid-cols-2"
+          onChange={() => setDismissed(state)}
           onSubmit={(e) => {
             e.preventDefault();
             setError(null);
@@ -126,20 +168,33 @@ export function TimeOffForm({
             Napomena (opciono)
             <input name="note" className={inputClass} maxLength={500} autoComplete="off" />
           </label>
+          {warning.length > 0 && (
+            <div role="alert" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950 sm:col-span-2">
+              <p className="font-semibold">Odsustvo još nije sačuvano. Zakazani termini u tom periodu: {warning.length}</p>
+              <p className="mt-1">
+                Termini se ne otkazuju sami. Pozovite svakog klijenta i pitajte da li želi drugo vreme ili drugog radnika, pa
+                premestite ili otkažite termin.
+              </p>
+              <ConflictList conflicts={warning} />
+              {warning.map((c) => (
+                <input key={c.id} type="hidden" name="acknowledged" value={c.id} />
+              ))}
+            </div>
+          )}
           <div className="sm:col-span-2">
             <button
               type="submit"
               disabled={pending || staff.length === 0}
               className="min-h-11 rounded-md bg-neutral-900 px-4 font-medium text-white disabled:opacity-50"
             >
-              {pending ? 'Čuvanje…' : 'Sačuvaj odsustvo'}
+              {pending ? 'Čuvanje…' : warning.length > 0 ? 'Sačuvaj ipak, pozvaću klijente' : 'Sačuvaj odsustvo'}
             </button>
           </div>
         </form>
         {(error || (state && !state.ok)) && (
           <p className="mt-2 text-sm text-rose-700">{error ?? (state && !state.ok ? state.error : null)}</p>
         )}
-        {state?.ok && <p className="mt-2 text-sm text-emerald-700">{state.data.message}</p>}
+        {state?.ok && state.data.message && <p className="mt-2 text-sm text-emerald-700">{state.data.message}</p>}
       </section>
     </div>
   );

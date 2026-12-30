@@ -1,9 +1,10 @@
 import type { PoolClient } from 'pg';
 import { writeAudit } from '../audit';
-import { addDays, zonedTimeToUtcMs } from '../availability/time';
+import { addDays, localDateOf, zonedTimeToUtcMs } from '../availability/time';
 import { PanelError, type PanelContext } from './core';
+import { formatTime } from './format';
 import { isDate, parseShiftWindow } from './schedule';
-import { isTimeOffKind, type TimeOffKind, type TimeOffRow, type TimeOffStaff } from './time-off-types';
+import { isTimeOffKind, type TimeOffConflict, type TimeOffKind, type TimeOffRow, type TimeOffStaff } from './time-off-types';
 
 export { isTimeOffKind, TIME_OFF_KINDS, TIME_OFF_LABELS, type TimeOffKind, type TimeOffRow, type TimeOffStaff } from './time-off-types';
 
@@ -106,6 +107,69 @@ export async function loadTimeOff(
     endsAt: r.ends_at.toISOString(),
     note: r.note,
   }));
+}
+
+/** Predstojeci aktivni termini radnika koji se preklapaju sa periodom (odsustvo ih ne otkazuje). */
+export async function loadTimeOffConflicts(
+  client: PoolClient,
+  ctx: PanelContext,
+  staffIds: string[],
+  range: { startMs: number; endMs: number },
+): Promise<TimeOffConflict[]> {
+  const res = await client.query<{
+    id: string;
+    staff_id: string;
+    starts_at: Date;
+    ends_at: Date;
+    timezone: string;
+    location_id: string;
+    service: string;
+    name: string;
+    phone: string | null;
+  }>(
+    `SELECT a.id, a.staff_id, a.starts_at, a.starts_at + make_interval(mins => a.duration_snapshot_min) AS ends_at,
+            l.timezone, a.location_id, a.service_name_snapshot AS service,
+            coalesce(u.full_name, a.guest_name) AS name, coalesce(u.phone, a.guest_phone) AS phone
+       FROM appointments a
+       JOIN locations l ON l.id = a.location_id
+       LEFT JOIN users u ON u.id = a.client_user_id
+      WHERE a.organization_id = $1 AND a.staff_id = ANY($2::bigint[]) AND a.status IN ('pending', 'confirmed')
+        AND a.starts_at < $4::timestamptz
+        AND a.starts_at + make_interval(mins => a.duration_snapshot_min) > greatest($3::timestamptz, now())
+      ORDER BY a.starts_at`,
+    [ctx.organizationId, staffIds, new Date(range.startMs).toISOString(), new Date(range.endMs).toISOString()],
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    staffId: r.staff_id,
+    startsAt: r.starts_at.toISOString(),
+    endsAt: r.ends_at.toISOString(),
+    date: localDateOf(r.starts_at.getTime(), r.timezone),
+    time: formatTime(r.starts_at, r.timezone),
+    locationId: r.location_id,
+    serviceName: r.service,
+    clientName: r.name,
+    clientPhone: ctx.can('clients.view', { locationId: r.location_id, staffId: r.staff_id }) ? r.phone : null,
+  }));
+}
+
+export type SaveTimeOffResult = { saved: true; id: string } | { saved: false; conflicts: TimeOffConflict[] };
+
+/**
+ * Upis odsustva uz upozorenje: ako radnik u tom periodu ima termine, ne cuva se dok korisnik ne
+ * potvrdi bas te termine (acknowledged). Termini ostaju zakazani; salon zove klijente.
+ */
+export async function createTimeOffChecked(
+  client: PoolClient,
+  ctx: PanelContext,
+  input: Parameters<typeof createTimeOff>[2],
+  acknowledged: string[],
+): Promise<SaveTimeOffResult> {
+  requireStaffSchedule(ctx, await loadStaffInOrg(client, ctx.organizationId, input.staffId));
+  const conflicts = await loadTimeOffConflicts(client, ctx, [input.staffId], input);
+  if (conflicts.some((c) => !acknowledged.includes(c.id))) return { saved: false, conflicts };
+  const { id } = await createTimeOff(client, ctx, input);
+  return { saved: true, id };
 }
 
 export async function createTimeOff(

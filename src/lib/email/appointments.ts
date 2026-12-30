@@ -8,13 +8,23 @@ export type AppointmentEvent =
   | 'confirmed_by_client'
   | 'confirmed_by_salon'
   | 'cancelled_by_client'
-  | 'cancelled_by_salon';
+  | 'cancelled_by_salon'
+  | 'moved';
+
+/** Podaci o premestanju: staro vreme i radnik, i ko je premestio (on ne dobija obavestenje). */
+export interface MoveInfo {
+  oldStaffId: string;
+  oldStaffName: string;
+  oldStartsAt: Date;
+  actorUserId: string;
+}
 
 interface Row {
   id: string;
   organizationId: string;
   salonName: string;
   status: string;
+  staffId: string;
   startsAt: Date;
   pendingExpiresAt: Date | null;
   wasConfirmed: boolean;
@@ -36,7 +46,7 @@ interface Row {
 }
 
 const SELECT = `
-  SELECT a.id, a.organization_id AS "organizationId", o.name AS "salonName", a.status,
+  SELECT a.id, a.organization_id AS "organizationId", o.name AS "salonName", a.status, a.staff_id AS "staffId",
          a.starts_at AS "startsAt", a.pending_expires_at AS "pendingExpiresAt",
          a.confirmed_at IS NOT NULL AS "wasConfirmed", l.timezone,
          a.service_name_snapshot AS "serviceName", a.price_snapshot::text AS price,
@@ -104,6 +114,7 @@ export async function queueAppointmentEmails(
   organizationId: string,
   appointmentId: string,
   event: AppointmentEvent,
+  move?: MoveInfo,
 ): Promise<void> {
   const res = await client.query<Row>(`${SELECT} WHERE a.id = $1 AND a.organization_id = $2`, [
     appointmentId,
@@ -112,7 +123,8 @@ export async function queueAppointmentEmails(
   const a = res.rows[0];
   if (!a) return;
   const cancelled = event === 'cancelled_by_client' || event === 'cancelled_by_salon';
-  if (cancelled) {
+  // Neposlate poruke sa starim vremenom vise ne vaze
+  if (cancelled || event === 'moved') {
     await client.query(
       `UPDATE email_outbox SET status = 'cancelled'
         WHERE appointment_id = $1 AND status = 'queued' AND kind LIKE 'appointment.%'`,
@@ -124,7 +136,11 @@ export async function queueAppointmentEmails(
   const emails: NewEmail[] = [];
   const origin = await siteOrigin(client, organizationId);
   if (a.clientEmail) {
-    if (event === 'created' && a.status === 'pending') {
+    if (event === 'moved' && move) {
+      const old = `${formatLocalDateTime(move.oldStartsAt.toISOString(), a.timezone)}, kod: ${move.oldStaffName}`;
+      emails.push(clientEmail(a, origin, 'appointment.moved', 'Termin je promenjen',
+        `Vaš termin je promenjen po dogovoru sa salonom.\n\nRanije: ${old}\n\nNovi termin:`, CANCEL_LINK));
+    } else if (event === 'created' && a.status === 'pending') {
       emails.push({
         ...clientEmail(a, origin, 'appointment.confirm', 'Potvrdite termin',
           'Termin je rezervisan. Potvrdite ga u roku od sat vremena, inače se oslobađa.', 'Potvrda termina:'),
@@ -156,11 +172,34 @@ export async function queueAppointmentEmails(
       });
     }
   }
+  if (event === 'moved' && move) {
+    // Radnici kojih se tice promena, osim onog ko je premestio termin
+    const workers = await client.query<{ email: string }>(
+      `SELECT DISTINCT u.email::text AS email FROM staff s JOIN users u ON u.id = s.user_id
+        WHERE s.id = ANY($1::bigint[]) AND s.is_active AND u.id <> $2`,
+      [[move.oldStaffId, a.staffId], move.actorUserId],
+    );
+    const old = formatLocalDateTime(move.oldStartsAt.toISOString(), a.timezone);
+    for (const { email: to } of workers.rows) {
+      emails.push({
+        organizationId: a.organizationId,
+        appointmentId: a.id,
+        kind: 'salon.moved',
+        to,
+        subject: `Termin je premešten: ${formatLocalDateTime(a.startsAt.toISOString(), a.timezone)}`,
+        body: [
+          'Termin je premešten.',
+          `Ranije: ${old}, kod: ${move.oldStaffName}`,
+          `Klijent: ${a.clientName}\nTelefon: ${a.clientPhone ?? '-'}\n${details(a)}`,
+        ].join('\n\n'),
+      });
+    }
+  }
   for (const email of emails) await enqueueEmail(client, email);
 }
 
 /**
- * Podsetnik dan ranije, jednom po terminu (dedupe_key). Termini zakazani manje od 36 h unapred ga
+ * Podsetnik dan ranije, jednom po terminu i vremenu (dedupe_key): premesten termin dobija nov. Termini zakazani manje od 36 h unapred ga
  * ne dobijaju: potvrda im je tek stigla. Obradjuje sve salone (vlasnik tabela, kao expire posao).
  */
 export async function queueReminders(client: ClientBase, organizationId: string | null = null): Promise<number> {
@@ -171,7 +210,7 @@ export async function queueReminders(client: ClientBase, organizationId: string 
         AND a.created_at < a.starts_at - interval '36 hours'
         AND coalesce(u.email, a.guest_email) IS NOT NULL
         AND ($1::bigint IS NULL OR a.organization_id = $1::bigint)
-        AND NOT EXISTS (SELECT 1 FROM email_outbox e WHERE e.dedupe_key = 'reminder:' || a.id)
+        AND NOT EXISTS (SELECT 1 FROM email_outbox e WHERE e.dedupe_key = 'reminder:' || a.id || ':' || floor(extract(epoch FROM a.starts_at))::bigint)
       ORDER BY a.starts_at`,
     [organizationId],
   );
@@ -181,7 +220,7 @@ export async function queueReminders(client: ClientBase, organizationId: string 
     const added = await enqueueEmail(client, {
       ...clientEmail(a, origin, 'appointment.reminder', 'Podsetnik za termin',
         'Podsećamo vas na zakazan termin. Ako ne možete da dođete, otkažite ga da bi mesto dobio neko drugi.', CANCEL_LINK),
-      dedupeKey: `reminder:${a.id}`,
+      dedupeKey: `reminder:${a.id}:${Math.floor(a.startsAt.getTime() / 1000)}`,
       expiresAt: a.startsAt,
     });
     if (added) queued++;
