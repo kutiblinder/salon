@@ -25,7 +25,8 @@ export function isPanelStatusAction(value: unknown): value is PanelStatusAction 
  * - pending -> confirmed (stari pending redovi; novi gosti su odmah potvrdjeni)
  * - pending/confirmed -> cancelled_by_salon
  * - confirmed -> completed / no_show, tek kad je termin poceo
- * Otkazani, zavrseni i "nije dosao" termini se vise ne menjaju.
+ * - completed / no_show -> confirmed: ispravka pogresnog klika (klijent ne dobija poruku)
+ * Otkazani termini se vise ne menjaju.
  */
 export function canTransition(
   from: AppointmentStatus,
@@ -35,7 +36,7 @@ export function canTransition(
 ): boolean {
   switch (to) {
     case 'confirmed':
-      return from === 'pending';
+      return from === 'pending' || from === 'completed' || from === 'no_show';
     case 'cancelled_by_salon':
       return from === 'pending' || from === 'confirmed';
     case 'completed':

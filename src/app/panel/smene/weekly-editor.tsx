@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import { WEEKDAYS, type ShiftTemplate, type StaffWeekly } from '@/lib/panel/schedule-types';
+import { WEEKDAYS, type ShiftConflict, type ShiftTemplate, type StaffWeekly } from '@/lib/panel/schedule-types';
 import { saveWeeklyDay } from './actions';
+import { ShiftWarning, WarningButtons } from './shift-warning';
 
 export function WeeklyEditor({
   locationId,
@@ -35,9 +36,9 @@ export function WeeklyEditor({
         {weekly.map((s) => (
           <article key={s.staffId}>
             <h3 className="font-medium">{s.name}</h3>
-            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+            <ul className="mt-2 grid items-start gap-2 sm:grid-cols-2">
               {s.days.map((day) => (
-                <li key={day.weekday} className="flex items-center gap-2">
+                <li key={day.weekday} className="flex flex-wrap items-center gap-2">
                   <span className="w-10 shrink-0 text-sm text-neutral-600">
                     {WEEKDAYS.find((w) => w.value === day.weekday)?.short}
                   </span>
@@ -80,28 +81,30 @@ function DaySelect({
   const [pending, startTransition] = useTransition();
   const current = otherLocation ? '__other__' : (templateId ?? '');
   const [value, setValue] = useState(current);
+  const [conflicts, setConflicts] = useState<ShiftConflict[] | null>(null);
   useEffect(() => {
     setValue(current);
   }, [current]);
 
-  return (
+  function save(next: string, acknowledged: ShiftConflict[]) {
+    setValue(next);
+    onError(null);
+    startTransition(async () => {
+      const result = await saveWeeklyDay(staffId, locationId, weekday, next, acknowledged.map((c) => c.id));
+      setConflicts(result.ok ? (result.data.conflicts ?? null) : null);
+      if (!result.ok) {
+        setValue(current);
+        onError(result.error);
+      }
+    });
+  }
+
+  const select = (
     <select
-      className="min-h-10 w-full rounded-md border border-neutral-300 px-2 text-sm"
+      className="min-h-10 min-w-0 flex-1 rounded-md border border-neutral-300 px-2 text-sm"
       value={value}
       disabled={pending || templates.length === 0}
-      onChange={(e) => {
-        const next = e.target.value;
-        const previous = value;
-        setValue(next);
-        onError(null);
-        startTransition(async () => {
-          const result = await saveWeeklyDay(staffId, locationId, weekday, next);
-          if (!result.ok) {
-            setValue(previous);
-            onError(result.error);
-          }
-        });
-      }}
+      onChange={(e) => save(e.target.value, [])}
     >
       <option value="">Ne radi</option>
       {otherLocation && (
@@ -115,5 +118,22 @@ function DaySelect({
         </option>
       ))}
     </select>
+  );
+  return (
+    <>
+      {select}
+      {conflicts && (
+        <ShiftWarning conflicts={conflicts}>
+          <WarningButtons
+            pending={pending}
+            onSave={() => save(value, conflicts)}
+            onCancel={() => {
+              setConflicts(null);
+              setValue(current);
+            }}
+          />
+        </ShiftWarning>
+      )}
+    </>
   );
 }

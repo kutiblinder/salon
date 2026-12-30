@@ -1,0 +1,153 @@
+<!doctype html>
+<!--
+Izvor za docs/uputstvo-za-testiranje.pdf. Posle izmene napravi PDF ponovo (PowerShell, iz E:\salon):
+& "C:\Program Files\Google\Chrome\Application\chrome.exe" --headless --no-pdf-header-footer --print-to-pdf="E:\salon\docs\uputstvo-za-testiranje.pdf" "E:\salon\docs\uputstvo\uputstvo.html"
+-->
+<html lang="sr-Latn"><head><meta charset="utf-8"><title>Salon platforma: uputstvo za testiranje</title><style>
+@page{size:A4;margin:16mm 15mm 17mm;@bottom-left{content:"Salon platforma: uputstvo za testiranje";font:8pt "Segoe UI";color:#777}@bottom-right{content:counter(page);font:8pt "Segoe UI";color:#777}}
+*{box-sizing:border-box}body{font:10.5pt/1.45 "Segoe UI",sans-serif;color:#1d1917;margin:0}
+h1{font-size:25pt;line-height:1.15;margin:0 0 3mm}h2{font-size:16pt;margin:0 0 2mm;color:#7a2d2d;break-after:avoid}h2.n{break-before:page}h2.g{margin-top:9mm}
+h3{font-size:11.5pt;margin:0 0 1mm}p{margin:0 0 2.5mm}.lead{font-size:12pt;color:#57504c}
+code{font:9.6pt Consolas,monospace;background:#f3eeec;padding:.3mm 1.2mm;border-radius:1mm}
+pre{font:10pt Consolas,monospace;background:#f3eeec;border-radius:1.5mm;padding:2.5mm 3.5mm;margin:1.5mm 0 2.5mm;break-inside:avoid}
+table{width:100%;border-collapse:collapse;margin:1.5mm 0 4mm;break-inside:avoid}th{text-align:left;font-size:9pt;color:#6b625e;border-bottom:.4mm solid #7a2d2d;padding:1mm 2mm}td{border-bottom:.2mm solid #ddd4d0;padding:1.3mm 2mm;vertical-align:top}
+td:first-child,th:first-child{padding-left:0}
+a{color:#7a2d2d}
+.t{break-inside:avoid;border:.25mm solid #ddd4d0;border-radius:2mm;padding:3mm 4mm 2.5mm 12mm;margin:0 0 3.5mm;position:relative}
+.t:before{content:"";position:absolute;left:4mm;top:3.6mm;width:4.4mm;height:4.4mm;border:.4mm solid #7a2d2d;border-radius:.8mm}
+.t ol{margin:0 0 1.5mm;padding-left:5mm}.t li{margin:.4mm 0}
+.r{margin:0;padding-top:1.5mm;border-top:.2mm dashed #cfc4bf}.r b{color:#28603c}
+.w{break-inside:avoid;background:#fff8e1;border:.25mm solid #e5b94a;border-radius:2mm;padding:2.5mm 4mm;margin:0 0 4mm}.w p:last-child{margin:0}
+figure{margin:0 0 4mm;break-inside:avoid}figure img{display:block;width:100%;border:.25mm solid #d8cfcb;border-radius:1.5mm}figcaption{font-size:9pt;color:#6b625e;margin-top:1mm}
+.ph{display:flex;justify-content:center;gap:9mm}.ph img{height:72mm;width:36mm}
+.crop img{object-fit:cover;object-position:top}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+.line{border-bottom:.2mm solid #bfb4af;height:8.5mm}
+</style></head><body>
+<h1>Uputstvo za testiranje</h1>
+<p class="lead">Salon platforma, lokalna verzija na tvom računaru. Idi redom, uradi šta piše i štikliraj kvadratić kad vidiš ono što stoji pod „Treba da vidiš“. Ima 29 testova. Delove 1 do 4 uradi odjednom, jer se nastavljaju jedan na drugi.</p>
+
+<h2 class="g">Pokretanje</h2>
+<p>Upali Docker Desktop i sačekaj da se pokrene. Zatim u PowerShell-u, red po red:</p>
+<pre>cd E:\salon
+docker compose up -d
+npm run db:seed
+npm run dev</pre>
+<p>Prozor u kome radi <code>npm run dev</code> ostavi otvoren dok testiraš. Gasi se sa Ctrl+C. Prvo otvaranje svake stranice traje nekoliko sekundi, posle ide brzo.</p>
+<div class="w"><p><b>Šta radi <code>npm run db:seed</code>:</b> vraća probne podatke na početak. Briše <b>sve termine</b> u tri probna salona i vraća njihove cene, smene i tekstove, pa ubacuje nove termine za naredne dane. Pokreni ga pre testiranja i kad god želiš ispočetka. Ako si u ta tri salona uneo nešto što želiš da sačuvaš, preskoči ga.</p></div>
+
+<h2 class="g">Adrese</h2>
+<table><tr><th>Šta</th><th>Adresa</th><th>Napomena</th></tr>
+<tr><td><b>Atelje Kosić</b>, frizer</td><td><a href="http://ateljekosic.rs:3000">http://ateljekosic.rs:3000</a></td><td>dva objekta: Zemun i Novi Beograd</td></tr>
+<tr><td><b>Zen Masaža</b></td><td><a href="http://zenmasaza.rs:3000">http://zenmasaza.rs:3000</a></td><td>jedan objekat</td></tr>
+<tr><td><b>Bella Nails</b>, manikir</td><td><a href="http://bellanails.rs:3000">http://bellanails.rs:3000</a></td><td>gost mora da potvrdi termin</td></tr>
+<tr><td><b>Admin</b> (ti)</td><td><a href="http://localhost:3000/admin">http://localhost:3000/admin</a></td><td>svi saloni</td></tr></table>
+<p>Na sajtu salona svi se prijavljuju na istom mestu: <b>Prijava</b> gore desno. Vlasnik i zaposleni posle toga ulaze u panel, a mušterija u svoj nalog.</p>
+
+<h2 class="n">Nalozi za prijavu</h2>
+<table><tr><th>Uloga</th><th>Ime</th><th>Email</th><th>Lozinka</th></tr>
+<tr><td colspan="4" style="padding-top:3mm"><b>Admin</b>, samo na localhost:3000/admin</td></tr>
+<tr><td>Admin</td><td>Admin</td><td><code>admin@admin.rs</code></td><td><code>admin</code></td></tr>
+<tr><td colspan="4" style="padding-top:4mm"><b>Atelje Kosić</b>, ateljekosic.rs:3000</td></tr>
+<tr><td>Vlasnik</td><td>Milan Kosić</td><td><code>vlasnik@ateljekosic.rs</code></td><td><code>vlasnik</code></td></tr>
+<tr><td>Zaposleni</td><td>Marko Kosić</td><td><code>zaposleni@ateljekosic.rs</code></td><td><code>zaposleni</code></td></tr>
+<tr><td>Zaposleni</td><td>Jovana Kosić</td><td><code>jovana@ateljekosic.rs</code></td><td><code>zaposleni</code></td></tr>
+<tr><td>Mušterija</td><td>Petar Petrović</td><td><code>musterija@ateljekosic.rs</code></td><td><code>musterija</code></td></tr>
+<tr><td colspan="4" style="padding-top:4mm"><b>Zen Masaža</b>, zenmasaza.rs:3000</td></tr>
+<tr><td>Vlasnik</td><td>Jelena Simić</td><td><code>vlasnik@zenmasaza.rs</code></td><td><code>vlasnik</code></td></tr>
+<tr><td>Zaposleni</td><td>Ana Simić</td><td><code>zaposleni@zenmasaza.rs</code></td><td><code>zaposleni</code></td></tr>
+<tr><td>Zaposleni</td><td>Nemanja Ilić</td><td><code>nemanja@zenmasaza.rs</code></td><td><code>zaposleni</code></td></tr>
+<tr><td>Mušterija</td><td>Mila Jovanović</td><td><code>musterija@zenmasaza.rs</code></td><td><code>musterija</code></td></tr>
+<tr><td colspan="4" style="padding-top:4mm"><b>Bella Nails</b>, bellanails.rs:3000</td></tr>
+<tr><td>Vlasnik</td><td>Bella Petrović</td><td><code>vlasnik@bellanails.rs</code></td><td><code>vlasnik</code></td></tr>
+<tr><td>Zaposleni</td><td>Ivana Petrović</td><td><code>zaposleni@bellanails.rs</code></td><td><code>zaposleni</code></td></tr>
+<tr><td>Zaposleni</td><td>Milica Jovanović</td><td><code>milica@bellanails.rs</code></td><td><code>zaposleni</code></td></tr>
+<tr><td>Mušterija</td><td>Nikola Ilić</td><td><code>musterija@bellanails.rs</code></td><td><code>musterija</code></td></tr></table>
+<p>Lozinke su namerno jednostavne i važe samo na ovom računaru. Nikad ih ne koristi na pravom sajtu.</p>
+<div class="w"><p><b>Dva naloga istovremeno:</b> admin i salon mogu da budu otvoreni u istom pregledaču. Za dva naloga <b>istog</b> salona (npr. vlasnik i mušterija) drugi otvori u anonimnom prozoru: Ctrl+Shift+N.</p></div>
+<div class="w"><p><b>Emailovi se još ne šalju.</b> Svaku poruku koju bi klijent dobio vidiš u adminu: uđi u salon, pa <b>Poruke</b>. Link iz poruke otvaraš tamo, na „Otvori link iz poruke“.</p></div>
+
+<h2 class="n">1. Sajt i zakazivanje, bez naloga</h2>
+<p>Salon: Atelje Kosić, <a href="http://ateljekosic.rs:3000">ateljekosic.rs:3000</a>. Nemoj da se prijavljuješ.</p>
+<div class="t"><h3>1.1 Pregled sajta</h3><ol><li>Otvori početnu, Cenovnik, Galeriju, O nama i Kontakt.</li><li>Na Cenovniku prebaci sa Zemuna na Novi Beograd.</li></ol><p class="r"><b>Treba da vidiš:</b> slike, oba objekta sa radnim vremenom, i drugačije cene u Novom Beogradu (muško šišanje 1.800 pa 1.900 din).</p></div>
+<div class="t"><h3>1.2 Zakaži kao gost</h3><ol><li>Klikni <b>Zakaži termin</b>, pa Zemun, Muško šišanje, Marko Kosić.</li><li>Izaberi dan <b>od ponedeljka do četvrtka</b> sledeće nedelje i neko vreme pre podne. Zapamti datum.</li><li>Upiši ime „Test Gost“, telefon <b>123</b>, email gost@primer.rs, štikliraj saglasnost i zakaži.</li><li>Ispravi telefon na 060 111 2233 i zakaži ponovo.</li></ol><p class="r"><b>Treba da vidiš:</b> prvo poruku da broj telefona nije ispravan, a posle ispravke „Termin je zakazan“ sa uslugom, cenom, danom i radnikom. Nedelja i prošli dani ne mogu da se izaberu.</p></div>
+<div class="t"><h3>1.3 Stranica termina</h3><ol><li>Klikni <b>Otvori stranicu termina</b> i ostavi je otvorenu, treba ti kasnije. Još ne otkazuj.</li></ol><p class="r"><b>Treba da vidiš:</b> status „Potvrđen“ i dugme „Otkaži termin“. Ovu stranicu klijent dobija linkom u emailu.</p></div>
+<div class="t"><h3>1.4 Isti termin ne može dva puta</h3><ol><li>Ponovo kreni u zakazivanje: Zemun, Muško šišanje, Marko, isti dan.</li></ol><p class="r"><b>Treba da vidiš:</b> vreme koje si upravo zauzeo više nije ponuđeno.</p></div>
+<figure><div class="ph"><img src="home-mob.jpg"><img class="b" src="book-time.jpg"><img src="book-done.jpg"></div><figcaption>Kako izgleda na telefonu: početna, izbor vremena, potvrda.</figcaption></figure>
+
+<h2 class="n">2. Panel vlasnika</h2>
+<p>Prijavi se na ateljekosic.rs:3000 kao <code>vlasnik@ateljekosic.rs</code>, lozinka <code>vlasnik</code>.</p>
+<div class="t"><h3>2.1 Nađi termin u kalendaru</h3><ol><li>U <b>Termini</b> izaberi Zemun i datum iz koraka 1.2, pa <b>Prikaži</b>.</li><li>Klikni na termin „Test Gost“.</li></ol><p class="r"><b>Treba da vidiš:</b> termin u Markovoj koloni, a na klik karticu sa telefonom, cenom i dugmetom „Otkaži“.</p></div>
+<div class="t"><h3>2.2 Upiši termin koji je stigao telefonom</h3><ol><li>Istog dana, na dnu strane otvori <b>Novi termin (telefonom ili lično)</b>.</li><li>Radnik Marko Kosić, vreme po izboru, ime „Test Telefon“, telefon 060 222 3344, pa <b>Zakaži termin</b>.</li></ol><p class="r"><b>Treba da vidiš:</b> novi termin u kalendaru, odmah potvrđen.</p></div>
+<figure class="crop"><img src="panel-cal.jpg" style="height:92mm"><figcaption>Kalendar: kolona po radniku. Belo je smena, sivo je vreme kad radnik ne radi.</figcaption></figure>
+<div class="t"><h3>2.3 Premesti termin kod drugog radnika</h3><ol><li>Klikni na „Test Gost“, pa <b>Premesti termin</b>.</li><li>Radnik: Jovana Kosić. Izaberi neko ponuđeno vreme (ona radi popodne).</li><li>Probaj da klikneš dugme pre nego što štikliraš da je klijent pristao. Zatim štikliraj i premesti.</li></ol><p class="r"><b>Treba da vidiš:</b> žuto upozorenje da menjaš radnika. Dugme ne radi dok ne potvrdiš pristanak. Posle na kartici piše odakle je premešteno i ko je to uneo.</p></div>
+<figure><img src="panel-move.jpg" style="width:112mm;margin:auto"><figcaption style="text-align:center">Premeštanje: bez štikliranog pristanka ne može.</figcaption></figure>
+<div class="t"><h3>2.4 Odsustvo kad već ima zakazanih</h3><ol><li><b>Odsustva</b>: Marko Kosić, Godišnji, od i do datuma iz koraka 1.2, <b>Sačuvaj odsustvo</b>.</li><li>Pročitaj upozorenje, pa <b>Sačuvaj ipak, pozvaću klijente</b>.</li><li>Pogledaj taj dan u Terminima. Na kraju se vrati i <b>obriši</b> odsustvo.</li></ol><p class="r"><b>Treba da vidiš:</b> odsustvo se ne čuva odmah, nego prvo dobiješ spisak klijenata sa telefonima. Kalendar tog dana upozorava na „Test Telefon“.</p></div>
+<div class="t"><h3>2.5 Slobodan dan</h3><ol><li><b>Smene</b>, na dnu „Izuzeci za konkretan dan“: Marko, neki radni dan <b>bez</b> zakazanih termina, Slobodan dan, <b>Sačuvaj izuzetak</b>.</li><li>U anonimnom prozoru kreni u zakazivanje kod Marka i pogledaj taj dan. Posle klikni <b>Vrati na nedeljni</b>.</li></ol><p class="r"><b>Treba da vidiš:</b> taj dan kod Marka ne može da se izabere.</p></div>
+<div class="t"><h3>2.6 Izmena smene kad već ima zakazanih</h3><ol><li>U <b>Smene</b> unesi Marku Slobodan dan za datum iz koraka 1.2 (tog dana ima „Test Telefon“) i klikni <b>Sačuvaj izuzetak</b>.</li><li>Pročitaj upozorenje, pa <b>Sačuvaj ipak, pozvaću klijente</b>. Posle klikni <b>Vrati na nedeljni</b>.</li><li>U „Nedeljni raspored“ tom istom danu u nedelji izaberi „Ne radi“, pa klikni <b>Odustani</b>.</li></ol><p class="r"><b>Treba da vidiš:</b> oba puta spisak zakazanih termina sa telefonima, i ništa se ne čuva dok ne potvrdiš. Posle „Odustani“ smena je ista kao pre.</p></div>
+<figure class="crop"><img src="smene-warn.jpg" style="height:78mm;object-position:bottom"><figcaption>Smene: izmena se ne čuva dok ne potvrdiš da ćeš pozvati klijente.</figcaption></figure>
+<div class="t"><h3>2.7 Praznik i napomena na sajtu</h3><ol><li><b>Radno vreme</b>: Radimo u drugo vreme, sutrašnji datum, od 09:00 do 14:00, razlog „Praznik“. Sačuvaj. Ako se pojavi upozorenje o zakazanim terminima, to je ispravno: sačuvaj ipak.</li><li>Ispod, u „Nova napomena“, upiši neki tekst i <b>Objavi napomenu</b>.</li><li>Otvori početnu sajta. Na kraju obriši radno vreme (za <b>svaki</b> objekat posebno) i skloni napomenu.</li></ol><p class="r"><b>Treba da vidiš:</b> tamnu traku na vrhu početne sa oba obaveštenja. Kad obrišeš, traka nestaje. Ako je sutra nedelja, uzmi ponedeljak.</p></div>
+<figure class="crop"><img src="home-banner.jpg" style="height:90mm"><figcaption>Napomena i posebno radno vreme na vrhu početne strane.</figcaption></figure>
+<div class="t"><h3>2.8 Karton klijenta</h3><ol><li><b>Klijenti</b>, otvori „Test Gost“, dodaj belešku i sačuvaj.</li></ol><p class="r"><b>Treba da vidiš:</b> istoriju termina i belešku. Beleške vidi samo salon.</p></div>
+<div class="t"><h3>2.9 Završen ili nije došao</h3><ol><li>Otvori termin koji je <b>već počeo</b>. Ako ga nema, upiši nov termin u prvo slobodno vreme danas i sačekaj da počne.</li><li>Označi ga kao <b>Nije došao</b>, pa klikni <b>Vrati na potvrđen</b>. Zatim ga označi kao <b>Završen</b>.</li></ol><p class="r"><b>Treba da vidiš:</b> dugmad „Završen“ i „Nije došao“ postoje tek kad termin počne, a pogrešan klik može da se vrati. Broj dolazaka u kartonu se promeni.</p></div>
+<div class="t"><h3>2.10 Arhiviraj radnika i vrati ga</h3><ol><li><b>Zaposleni</b>, Marko Kosić, <b>Uredi</b>, na dnu <b>Arhiviraj</b>. Pročitaj upozorenje, pa <b>Arhiviraj ipak</b>.</li><li>Pogledaj stranicu O nama i probaj da se prijaviš kao Marko (anonimni prozor), jednom sa pogrešnom, a jednom sa tačnom lozinkom.</li><li>Vrati ga: <b>Vrati iz arhive</b>.</li></ol><p class="r"><b>Treba da vidiš:</b> dok je u arhivi nema ga na sajtu i ne može da se prijavi. Da je nalog deaktiviran piše samo uz tačnu lozinku. Kad ga vratiš, sve je kao pre.</p></div>
+
+<div class="t"><h3>2.11 Isključena usluga ostaje radniku</h3><ol><li>U adminu uđi u Atelje Kosić, <b>Cene</b>, Brada i brkovi, skini kvačicu <b>Aktivna</b> i sačuvaj.</li><li>U panelu: <b>Zaposleni</b>, Marko, <b>Uredi</b>, ništa ne menjaj, samo sačuvaj.</li><li>U adminu ponovo uključi uslugu.</li></ol><p class="r"><b>Treba da vidiš:</b> kod Marka je „Brada i brkovi“ i dalje štiklirana i može da se zakaže kod njega.</p></div>
+
+<h2 class="g">3. Zaposleni</h2>
+<div class="t"><h3>3.1 Vidi samo svoje</h3><ol><li>Prijavi se kao <code>zaposleni@ateljekosic.rs</code> / <code>zaposleni</code> (Marko) i otvori dan iz koraka 1.2, Zemun.</li><li>Otvori Smene i Radno vreme.</li></ol><p class="r"><b>Treba da vidiš:</b> samo Markovu kolonu, bez Jovaninih termina. Nema stavke Zaposleni u meniju. Radno vreme salona može da čita, ali ne i da menja.</p></div>
+
+<h2 class="g">4. Mušterija sa nalogom</h2>
+<div class="t"><h3>4.1 Zakaži sa drugim brojem i otkaži</h3><ol><li>Prijavi se kao <code>musterija@ateljekosic.rs</code> / <code>musterija</code> i zakaži bilo koju uslugu, ali telefon promeni na 065 999 8877.</li><li>Kao vlasnik otvori taj termin u panelu i pogledaj telefon.</li><li>Kao mušterija otvori <b>Moj nalog</b> i klikni <b>Otkaži</b>. Prvo odustani, pa ponovi i potvrdi.</li></ol><p class="r"><b>Treba da vidiš:</b> ime i telefon su već popunjeni. Salon vidi broj koji si upisao uz termin, a ne broj sa naloga. Aplikacija pita pre otkazivanja, a posle otkazivanja piše „Otkazao klijent“ i može „Zakaži isto“.</p></div>
+<div class="t"><h3>4.2 Promeni svoj telefon</h3><ol><li>U <b>Moj nalog</b> otvori <b>Izmeni ime i telefon</b>. Prvo upiši „abc“, pa onda pravi broj, npr. 064 777 6655.</li></ol><p class="r"><b>Treba da vidiš:</b> „abc“ se odbija, a pravi broj se sačuva i važi i za zakazane termine. Na kraju vrati stari broj: 064 111 1111.</p></div>
+<div class="t"><h3>4.3 Registracija i zaboravljena lozinka</h3><ol><li>Odjavi se, pa <b>Prijava</b>, <b>Registrujte se</b>. Izmisli email i lozinku od bar 8 znakova.</li><li>Odjavi se, pa <b>Zaboravljena lozinka?</b> i upiši isti email.</li><li>U adminu uđi u Atelje Kosić, <b>Poruke</b>, otvori link iz poruke „Nova lozinka“ i postavi novu.</li></ol><p class="r"><b>Treba da vidiš:</b> prijava radi sa novom lozinkom, a sa starom ne.</p></div>
+<div class="t"><h3>4.4 Gost otkazuje linkom</h3><ol><li>Vrati se na stranicu termina iz koraka 1.3, osveži je i klikni <b>Otkaži termin</b>.</li></ol><p class="r"><b>Treba da vidiš:</b> novo vreme i radnika (Jovana, jer si ga premestio), a posle otkazivanja status „Otkazan“. U panelu je vidljiv samo u „Prikaži listu“.</p></div>
+
+<h2 class="g">5. Bella Nails: potvrda termina</h2>
+<div class="t"><h3>5.1 Gost mora da potvrdi</h3><ol><li>Na <a href="http://bellanails.rs:3000">bellanails.rs:3000</a> zakaži Manikir kao gost.</li><li>U adminu uđi u Bella Nails, <b>Poruke</b>, i na poruci „Potvrdite termin“ klikni <b>Otvori link iz poruke</b>. Potvrdi termin.</li></ol><p class="r"><b>Treba da vidiš:</b> prvo „Potvrdite termin iz emaila“, a posle potvrde status „Potvrđen“. </p></div>
+<div class="w"><p><b>Nepotvrđen termin</b> se oslobađa tačno posle sat vremena, i to vreme se odmah ponovo nudi. Ne moraš ništa da pokrećeš. Ako hoćeš da proveriš: zakaži, ne potvrđuj, i vrati se posle sat vremena. Na linku tada piše „Istekao“.</p></div>
+<figure class="crop"><img src="admin-msg.jpg" style="height:107mm"><figcaption>Admin, Poruke: ovde čitaš sve emailove dok slanje nije podešeno.</figcaption></figure>
+
+<h2 class="g">6. Admin</h2>
+<p><a href="http://localhost:3000/admin">localhost:3000/admin</a>, <code>admin@admin.rs</code> / <code>admin</code>. Pre svega klikni <b>Uđi</b> kod salona. Gore levo uvek piše u kom si salonu.</p>
+<div class="t"><h3>6.1 Promeni cenu</h3><ol><li>Uđi u Zen Masažu, <b>Cene</b>, Relaks masaža 60 min, upiši 4600 i sačuvaj.</li><li>Pogledaj Cenovnik na zenmasaza.rs:3000, pa vrati na 4500.</li></ol><p class="r"><b>Treba da vidiš:</b> nova cena je odmah na sajtu. Već zakazani termini zadržavaju staru.</p></div>
+<div class="t"><h3>6.2 Promeni izgled i tekst</h3><ol><li><b>Sadržaj</b>: promeni primarnu boju i naslov na početnoj, sačuvaj i osveži sajt tog salona.</li><li><b>Galerija</b>: dodaj sliku i pomeri je na prvo mesto dugmetom Gore.</li></ol><p class="r"><b>Treba da vidiš:</b> ceo sajt u novoj boji, a prva slika iz galerije je velika slika na početnoj.</p></div>
+<div class="t"><h3>6.3 Napravi nov salon</h3><ol><li><b>Saloni</b>, Novi salon: naziv „Proba“, slug <code>proba</code>, <b>Dodaj salon</b>. Odmah si u njemu.</li><li><b>Nalozi</b>: dodaj menadžera sa izmišljenim emailom. Zapiši lozinku, prikazuje se samo jednom.</li><li>Otvori <code>http://proba.localhost:3000</code>. „Proba“ još ne briši, treba ti za sledeći test.</li></ol><p class="r"><b>Treba da vidiš:</b> prazan sajt novog salona. Status mu je nacrt, pa zakazivanje ne radi dok ga ne objaviš u Sadržaju.</p></div>
+<div class="t"><h3>6.4 Arhiviran objekat čuva cene</h3><ol><li>U salonu „Proba“, <b>Objekti</b>: dodaj drugi objekat, naziv „Drugi“.</li><li><b>Cene</b>: dodaj uslugu „Šišanje“ na oba objekta, npr. 1000 i 1200 din, trajanje 30.</li><li><b>Objekti</b>, „Drugi“, <b>Arhiviraj objekat</b>. Zatim u <b>Cene</b> promeni cenu prvog objekta na 1100 i sačuvaj.</li><li>Vrati „Drugi“ iz arhive i ponovo otvori uslugu. Na kraju u <b>Saloni</b> obriši „Proba“.</li></ol><p class="r"><b>Treba da vidiš:</b> „Drugi“ i dalje ima cenu 1200 din.</p></div>
+<div class="t"><h3>6.5 Ugašen salon i logovi</h3><ol><li>Otvori <a href="http://test-salon.localhost:3000">http://test-salon.localhost:3000</a>. Taj salon je neaktivan, kao da nije platio.</li><li>U adminu uđi u Zen Masažu i otvori <b>Logovi</b>.</li></ol><p class="r"><b>Treba da vidiš:</b> „Sajt nije dostupan.“ U logovima piše ko je i kada menjao cenu i kojoj usluzi, sa starom i novom vrednošću.</p></div>
+
+<h2 class="g">7. Zaštita</h2>
+<div class="t"><h3>7.1 Nalog važi samo u svom salonu</h3><ol><li>Na zenmasaza.rs:3000 probaj prijavu kao <code>vlasnik@ateljekosic.rs</code>.</li><li>Isti nalog probaj i na localhost:3000/admin.</li></ol><p class="r"><b>Treba da vidiš:</b> prijava je odbijena na oba mesta.</p></div>
+<div class="t"><h3>7.2 Mušterija ne može u panel</h3><ol><li>Prijavljen kao mušterija otvori <code>http://ateljekosic.rs:3000/panel</code>.</li></ol><p class="r"><b>Treba da vidiš:</b> vraća te na Moj nalog.</p></div>
+
+<h2 class="g">8. Na telefonu</h2>
+<div class="t"><h3>8.1 Prikaz za telefon</h3><ol><li>U Chrome-u otvori sajt salona, pritisni F12, pa Ctrl+Shift+M i izaberi neki telefon.</li><li>Prođi celo zakazivanje.</li></ol><p class="r"><b>Treba da vidiš:</b> sve staje po širini, a na dnu ekrana stoji dugme za zakazivanje.</p></div>
+
+<h2 class="g">Ako nešto izgleda čudno</h2>
+<table><tr><th>Šta vidiš</th><th>Zašto</th></tr>
+<tr><td>Sajt se ne otvara</td><td>Ne radi <code>npm run dev</code> ili Docker Desktop. Pokreni ih ponovo.</td></tr>
+<tr><td>„Previše zahteva“ pri zakazivanju</td><td>Sa jednog računara može 10 zakazivanja na sat (pogrešno popunjena forma se ne računa). Ugasi <code>npm run dev</code> i pokreni ga ponovo.</td></tr>
+<tr><td>Datum je mesec/dan/godina</td><td>Zavisi od jezika tvog pregledača, nije greška u aplikaciji.</td></tr>
+<tr><td>Kalendar u panelu je prazan</td><td>Nema termina tog dana. Pokreni <code>npm run db:seed</code> ili idi na dan koji si zakazao.</td></tr>
+<tr><td>Sve si izmešao</td><td><code>npm run db:seed</code> vraća termine, cene, smene i tekstove. Odsustva, napomene, posebno radno vreme, slike i naloge koje si dodao ukloni ručno.</td></tr></table>
+
+<h2 class="n">Šta sam našao</h2>
+<p>Zapiši broj testa, šta si uradio i šta si video. Pošalji mi to, po mogućstvu sa slikom ekrana.</p>
+<table><tr><th style="width:18mm">Test</th><th>Šta nije u redu ili šta bi menjao</th></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr>
+<tr><td style="height:12.5mm"></td><td></td></tr></table>
+</body></html>

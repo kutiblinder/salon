@@ -2,6 +2,7 @@
 
 import { refresh } from 'next/cache';
 import { getAvailability, isBookableDate } from '@/lib/availability/load';
+import { bookingErrorMessage } from '@/lib/appointments/messages';
 import { isPanelStatusAction } from '@/lib/appointments/status';
 import { parseStaffBooking } from '@/lib/appointments/validate';
 import { PanelError, runPanelAction, type ActionResult } from '@/lib/panel/context';
@@ -108,20 +109,16 @@ export async function moveAppointmentTo(input: {
   return result;
 }
 
-const BOOKING_ERRORS: Record<string, string> = {
+const PANEL_BOOKING_ERRORS: Record<string, string> = {
   invalid_id: 'Izaberite uslugu.',
-  invalid_start: 'Izaberite termin.',
   invalid_name: 'Unesite ime klijenta.',
-  invalid_phone: 'Unesite ispravan broj telefona.',
-  invalid_email: 'Email nije ispravan.',
-  invalid_note: 'Napomena je predugačka.',
 };
 
 export type BookingFormState = ActionResult<{ message: string }> | null;
 
 export async function bookAppointment(_prev: BookingFormState, formData: FormData): Promise<BookingFormState> {
   const parsed = parseStaffBooking(Object.fromEntries(formData));
-  if (!parsed.ok) return { ok: false, error: BOOKING_ERRORS[parsed.error] ?? 'Proverite podatke.' };
+  if (!parsed.ok) return { ok: false, error: PANEL_BOOKING_ERRORS[parsed.error] ?? bookingErrorMessage(parsed.error) };
 
   const result = await runPanelAction(async (client, ctx) => {
     kickOutbox(ctx.organizationId);

@@ -111,3 +111,51 @@ test('bez naloga (skripta) ostaje u listi kao zapis bez glumca', async () => {
   assert.equal(rows[0].actorEmail, null);
   assert.deepEqual(rows[0].newValue, { email: 'x@y.rs', password: 'ne-sme' });
 });
+
+test('uz zapis stoji naziv objekta, a ne samo ID', async () => {
+  const ids = { loc: testId(), service: testId(), staff: testId(), tpl: testId() };
+  await getPool().query(`
+    INSERT INTO locations (id, organization_id, name) VALUES ('${ids.loc}', '${ORG}', 'Zemun');
+    INSERT INTO services (id, organization_id, name) VALUES ('${ids.service}', '${ORG}', 'Fade');
+    INSERT INTO staff (id, organization_id, display_name) VALUES ('${ids.staff}', '${ORG}', 'Mila');
+    INSERT INTO shift_templates (id, location_id, name, starts_at, ends_at) VALUES ('${ids.tpl}', '${ids.loc}', 'Prva', '08:00', '15:00');`);
+  const appointment = await getPool().query<{ id: string }>(
+    `INSERT INTO appointments (organization_id, location_id, staff_id, service_id, guest_name, guest_phone,
+       starts_at, ends_at, service_name_snapshot, price_snapshot, duration_snapshot_min)
+     VALUES ($1, $2, $3, $4, 'Gost', '060', '2026-11-02T08:00Z', '2026-11-02T08:30Z', 'Fade', 1000, 30) RETURNING id`,
+    [ORG, ids.loc, ids.staff, ids.service],
+  );
+  const cases: { type: string; id: string; name: string | null; oldValue?: unknown; newValue?: unknown }[] = [
+    { type: 'service', id: ids.service, name: 'Fade' },
+    { type: 'location', id: ids.loc, name: 'Zemun' },
+    { type: 'staff', id: ids.staff, name: 'Mila' },
+    { type: 'shift_template', id: ids.tpl, name: 'Prva' },
+    { type: 'weekly_schedule', id: `${ids.staff}:0`, name: 'Mila, ponedeljak' },
+    { type: 'schedule_exception', id: `${ids.staff}:2026-11-02`, name: 'Mila, 2.11.2026.' },
+    { type: 'time_off', id: '5', name: 'Mila', newValue: { staffId: ids.staff } },
+    { type: 'location_hour_period', id: '5', name: 'Zemun', oldValue: { locationId: ids.loc } },
+    { type: 'appointment', id: appointment.rows[0].id, name: 'Fade, 2.11.2026. 09:00' },
+    { type: 'user', id: OWNER_USER, name: 'Vlasnik' },
+    { type: 'organization_domain', id: 'frizer.rs', name: 'frizer.rs' },
+    // Obrisan objekat: naziv iz zapisa, inace null (stranica prikaze ID)
+    { type: 'shift_template', id: '999999999999', name: 'Stara smena', oldValue: { name: 'Stara smena' } },
+    { type: 'client_note', id: '7', name: null },
+    // Objekat drugog salona se ne otkriva
+    { type: 'user', id: ADMIN_USER, name: null },
+  ];
+  await asAdmin(ORG, async (client, ctx) => {
+    for (const c of cases) {
+      await writeAudit(client, {
+        organizationId: ctx.organizationId,
+        userId: null,
+        action: 'x',
+        objectType: c.type,
+        objectId: c.id,
+        oldValue: c.oldValue,
+        newValue: c.newValue,
+      });
+    }
+  });
+  const rows = await asAdmin(ORG, (client, ctx) => listAuditLogs(client, ctx, cases.length));
+  assert.deepEqual(rows.reverse().map((r) => [r.objectType, r.objectName]), cases.map((c) => [c.type, c.name]));
+});

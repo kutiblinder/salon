@@ -38,8 +38,10 @@ interface ManagedRow {
   can_cancel: boolean;
 }
 
+/** Istekla rezervacija je oslobodjena i pre nego sto je posao prebaci u otkazane. */
+const EXPIRED = `(a.status = 'pending' AND coalesce(a.pending_expires_at < now(), false))`;
 const CAN_CONFIRM = `a.status = 'pending' AND a.pending_expires_at > now()`;
-const CAN_CANCEL = `a.status IN ('pending', 'confirmed') AND a.starts_at > now()`;
+export const CAN_CANCEL = `a.status IN ('pending', 'confirmed') AND a.starts_at > now() AND NOT ${EXPIRED}`;
 
 /** Termin po tokenu iz linka (bez logovanja). Pozivati unutar withTenant(). */
 export async function getAppointmentByToken(

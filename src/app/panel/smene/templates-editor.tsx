@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useState } from 'react';
 import type { ShiftTemplate } from '@/lib/panel/schedule-types';
 import { removeTemplate, saveTemplate, type FormState } from './actions';
+import { AcknowledgedInputs, SAVE_ANYWAY, ShiftWarning } from './shift-warning';
 
 const inputClass = 'mt-1 block w-full rounded-md border border-neutral-300 px-3 py-2 text-base';
 
@@ -74,10 +75,13 @@ function TemplateRow({
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(saveTemplate, null);
   const [busy, setBusy] = useState(false);
+  const [dismissed, setDismissed] = useState<FormState>(null);
+  const warning = state?.ok && state !== dismissed ? (state.data.conflicts ?? []) : [];
 
   return (
     <form
       className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end"
+      onChange={() => setDismissed(state)}
       onSubmit={(e) => {
         e.preventDefault();
         onError(null);
@@ -94,7 +98,7 @@ function TemplateRow({
       <input name="endsAt" type="time" defaultValue={t.endsAt} className={inputClass} required />
       <div className="flex gap-2">
         <button type="submit" disabled={pending || busy} className="min-h-10 rounded-md border border-neutral-300 px-3 text-sm">
-          Sačuvaj
+          {warning.length > 0 ? SAVE_ANYWAY : 'Sačuvaj'}
         </button>
         <button
           type="button"
@@ -114,6 +118,12 @@ function TemplateRow({
           Obriši
         </button>
       </div>
+      {warning.length > 0 && (
+        <div className="sm:order-first sm:col-span-4">
+          <ShiftWarning conflicts={warning} />
+          <AcknowledgedInputs conflicts={warning} />
+        </div>
+      )}
       {state && !state.ok && <p className="text-sm text-rose-700 sm:col-span-4">{state.error}</p>}
     </form>
   );

@@ -109,7 +109,7 @@ Pazi na kontrast boje teksta na primarnoj boji salona.
 ## Trenutno stanje (azurirati posle svakog vecog koraka)
 
 Gotovo i **provereno** na pravoj bazi (Postgres 16 u Dockeru, Next 16.5, `package-lock.json` u repou).
-`npm test`: 170 jedinicnih testova; `npm run test:db`: 97 integracionih testova; typecheck i `next build` prolaze;
+`npm test`: 173 jedinicnih testova; `npm run test:db`: 105 integracionih testova; typecheck i `next build` prolaze;
 migracije (001-009) prolaze na praznoj bazi.
 ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
 - `src/lib/availability/`: `time.ts` (zone, DST, datumi), `schedule.ts` (`resolveShift`),
@@ -139,6 +139,7 @@ ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
   (`core.ts`, `appointments.ts`).
 - **Panel: smene** (korak 4, deo 2): `/panel/smene` (sabloni, nedeljni raspored, izuzeci za datum).
   Kod u `src/lib/panel/schedule.ts`. Zaposleni menja samo svoj raspored; sablone menja vlasnik/menadzer.
+  Izmena zbog koje zakazani termini ostaju van smene trazi potvrdu (`schedule-check.ts`), isto kao odsustva.
 - **Panel: odsustva** (korak 4, deo 3): `/panel/odsustva` (`time_off`: pauza / godisnji / bolovanje).
   Kod u `src/lib/panel/time-off.ts`. Zaposleni menja samo svoja.
 - **Radno vreme i napomene** (`/panel/radno-vreme`, `/admin/radno-vreme`): `location_hour_periods` (praznici, skraceno,
@@ -167,7 +168,8 @@ ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
   SEO: naslovi i opisi, canonical na glavni domen, `sitemap.xml`, `robots.txt`, `noindex` za nacrt i naloge;
   schema.org iz teme (HairSalon/DaySpa/NailSalon), po jedan lokal za svaki objekat; gost: odmah confirmed ili pending ako salon trazi
   potvrdu emailom; ulogovani klijent
-  ima ime i telefon sa naloga i odmah `confirmed`; `/nalog` istorija + otkaz.
+  ima ime i telefon sa naloga i odmah `confirmed`; `/nalog` istorija + otkaz + izmena imena i telefona.
+  Salon svuda vidi ime i telefon unete uz termin (`coalesce(a.guest_phone, u.phone)`), ne sa naloga.
   Kalendar na zakazivanju (`GET /api/availability/dates`) ne nudi prošle, zatvorene ni popunjene dane.
   Seed mušterije (lozinka `musterija`): `musterija@ateljekosic.rs`, `musterija@zenmasaza.rs`, `musterija@bellanails.rs`.
   Seed termini: po par potvrdjenih gost-termina za svakog zaposlenog (naredni radni dani).
@@ -181,6 +183,8 @@ ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
   (karton po telefonu, beleske), upozorenje kad odsustvo ili smena ne odgovara zakazanom terminu.
   **Termin se premesta samo uz pristanak klijenta** (salon ga pita, npr. telefonom, narocito za drugog
   radnika): upozorenje u aplikaciji + obavezna potvrda na backendu + trag u `appointment_moves`.
+- **Uputstvo za rucno testiranje**: `docs/uputstvo-za-testiranje.pdf`, pravi se iz `docs/uputstvo/uputstvo.html`
+  (komanda je na vrhu tog fajla). Posle promene ponasanja dopuni HTML i ponovo napravi PDF.
 - **Lokalna rezervna kopija** (`docs/rezervna-kopija.md`): `npm run backup` / `npm run restore`, folder
   `E:\salon-backup` (baza, slike, `.env`, Claude memorija i razgovori). Kod se cuva na GitHub-u, ne u kopiji.
 
@@ -188,7 +192,7 @@ Poznate odluke i ogranicenja algoritma:
 - `appointments.ends_at` = pocetak + trajanje + buffer; sama usluga mora da stane u smenu, buffer ne mora.
 - Minimalno vreme unapred 30 min, horizont 90 dana (`load.ts`), kasnije podesavanje salona.
 - Ako salon trazi potvrdu, gost-termin je `pending` 60 min; inace odmah `confirmed`.
-  `jobs:expire-pending` oslobadja istekle pending redove.
+  `jobs:expire-pending` oslobadja istekle pending redove; slobodni termini ih preskacu i pre toga (`BUSY` u `load.ts`).
 - Email: Resend (`RESEND_API_KEY`); bez kljuca poruke samo u `/admin/poruke` i konzoli. SMS nije uvezen.
 - Integracioni testovi su `*.dbtest.ts` (`npm run test:db`), jedinicni `*.test.ts` (`npm test`, bez baze).
 - Lokalni docker korisnik je superuser, pa RLS tu ne filtrira; za produkciju napraviti posebnu
@@ -199,7 +203,7 @@ Poznate odluke i ogranicenja algoritma:
 1. ~~Kostur Next.js, konekcija na bazu, migracije, tenant resolution~~ (gotovo, provereno)
 2. ~~Autentifikacija, uloge, `can()`, audit log~~ (gotovo, vidi `docs/autentifikacija.md`).
 3. ~~Zakazivanje gosta~~ (gotovo, vidi `docs/zakazivanje.md`). Ulogovani klijent i istorija u `/nalog`.
-   Draft salon ne prima rezervacije. Rate limit 10/sat po IP. Email: Resend.
+   Draft salon ne prima rezervacije. Rate limit 10/sat po IP (samo ispravno popunjeni zahtevi). Email: Resend.
 4. ~~Panel vlasnika/zaposlenih: kalendar, termini, zaposleni, smene, odsustva~~ (gotovo,
    vidi `docs/panel.md`).
 5. ~~Admin panel: izbor salona, sadrzaj, cene, galerija~~ (gotovo, vidi `docs/admin.md`).

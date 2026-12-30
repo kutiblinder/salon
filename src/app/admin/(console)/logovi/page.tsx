@@ -34,7 +34,7 @@ export default async function AdminAuditPage() {
                 <p className="mt-0.5 text-sm text-neutral-600">{actorLabel(item.actorName, item.actorEmail)}</p>
                 <p className="mt-0.5 text-sm text-neutral-500">
                   {objectTypeLabel(item.objectType)}
-                  {item.objectId ? ` · ${item.objectId}` : ''}
+                  {item.objectName ? ` · ${item.objectName}` : item.objectId ? ` · ${item.objectId}` : ''}
                 </p>
                 {(oldText || newText) && (
                   <details className="mt-2">

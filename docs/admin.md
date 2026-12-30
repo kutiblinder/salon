@@ -83,7 +83,8 @@ Redovno nedeljno radno vreme je na stranici objekta.
 - Dozvole `services.edit` (katalog) i `prices.edit` (cena/trajanje/buffer po objektu). Admin ima obe.
 - Usluga na nivou salona (`services`); cena, trajanje i pauza po lokaciji (`location_services`), valuta RSD.
 - Bar jedan objekat. Skidanje objekta brise red u `location_services` (postojeci termini zadrze snimak cene).
-- Deaktivacija umesto brisanja. Kategorije usluga nisu u ovom koraku.
+  Arhiviran objekat nije u formi: njegove cene ostaju i vracaju se zajedno sa objektom.
+- Deaktivacija umesto brisanja; radnici ostaju vezani za iskljucenu uslugu. Kategorije usluga nisu u ovom koraku.
 
 ## Galerija (`/admin/galerija`)
 
@@ -109,5 +110,5 @@ Redovno nedeljno radno vreme je na stranici objekta.
 ## Logovi (`/admin/logovi`)
 
 - Pregled `audit_log` za salon u koji je admin usao (sesija, ne URL). Poslednjih 100 zapisa.
-- Ko, kada (`Europe/Belgrade`), sta (akcija na srpskom), objekat, staro/novo. Lozinke i tokeni se ne prikazuju.
+- Ko, kada (`Europe/Belgrade`), sta (akcija na srpskom), na cemu (naziv usluge, radnika, objekta ili termina; ID samo ako nema naziva), staro/novo. Lozinke i tokeni se ne prikazuju.
 - Vlasnik salona ovo ne vidi (samo nalog platforme).

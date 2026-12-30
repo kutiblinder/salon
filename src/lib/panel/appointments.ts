@@ -106,8 +106,8 @@ export async function loadDayAppointments(
   }>(
     `SELECT a.id, a.staff_id, st.display_name AS staff_name, a.starts_at, a.ends_at, a.status,
             a.service_name_snapshot, a.duration_snapshot_min, a.price_snapshot::text AS price,
-            coalesce(u.full_name, a.guest_name) AS client_name,
-            coalesce(u.phone, a.guest_phone) AS client_phone,
+            coalesce(a.guest_name, u.full_name) AS client_name,
+            coalesce(a.guest_phone, u.phone) AS client_phone,
             coalesce(u.email, a.guest_email)::text AS client_email,
             a.client_note, a.created_by_user_id,
             (SELECT json_build_object('oldStaffName', m.old_staff_name, 'oldStartsAt', m.old_starts_at,
@@ -168,15 +168,23 @@ export async function setAppointmentStatus(
     throw new PanelError('Termin je u međuvremenu promenjen. Osvežite stranicu.');
   }
 
-  await client.query(
-    `UPDATE appointments
+  await client
+    .query(
+      `UPDATE appointments
         SET status = $2::appointment_status,
-            confirmed_at = CASE WHEN $2 = 'confirmed' THEN now() ELSE confirmed_at END,
+            confirmed_at = CASE WHEN $2 = 'confirmed' THEN coalesce(confirmed_at, now()) ELSE confirmed_at END,
             pending_expires_at = CASE WHEN $2 = 'confirmed' THEN NULL ELSE pending_expires_at END,
             cancelled_at = CASE WHEN $2 = 'cancelled_by_salon' THEN now() ELSE cancelled_at END
       WHERE id = $1`,
-    [appointmentId, to],
-  );
+      [appointmentId, to],
+    )
+    .catch((error: { code?: string }) => {
+      // Zavrsen / nije dosao ne zauzima vreme, pa je u medjuvremenu mogao da se zakaze drugi termin
+      if (error.code === '23P01') {
+        throw new PanelError('U to vreme je u međuvremenu zakazan drugi termin, pa ovaj ne može da se vrati na potvrđen.');
+      }
+      throw error;
+    });
   await writeAudit(client, {
     organizationId: ctx.organizationId,
     userId: ctx.actor.userId,
@@ -186,7 +194,7 @@ export async function setAppointmentStatus(
     oldValue: { status: row.status },
     newValue: { status: to },
   });
-  if (to === 'confirmed') await queueAppointmentEmails(client, ctx.organizationId, appointmentId, 'confirmed_by_salon');
+  if (to === 'confirmed' && row.status === 'pending') await queueAppointmentEmails(client, ctx.organizationId, appointmentId, 'confirmed_by_salon');
   if (to === 'cancelled_by_salon') await queueAppointmentEmails(client, ctx.organizationId, appointmentId, to);
 }
 

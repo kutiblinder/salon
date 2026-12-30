@@ -249,12 +249,16 @@ async function replaceLocations(client: PoolClient, staffId: string, locationIds
   }
 }
 
+/** Forma prikazuje samo aktivne usluge: veza sa isključenom uslugom ostaje, da radi kad se usluga ponovo uključi. */
 async function replaceServices(client: PoolClient, staffId: string, services: StaffServiceAssignment[]) {
   const ids = services.map((s) => s.serviceId);
-  await client.query(`DELETE FROM staff_services WHERE staff_id = $1 AND NOT (service_id = ANY($2::bigint[]))`, [
-    staffId,
-    ids,
-  ]);
+  await client.query(
+    `DELETE FROM staff_services ss
+      USING services s
+      WHERE s.id = ss.service_id AND s.is_active AND ss.staff_id = $1
+        AND NOT (ss.service_id = ANY($2::bigint[]))`,
+    [staffId, ids],
+  );
   for (const service of services) {
     await client.query(
       `INSERT INTO staff_services (staff_id, service_id, duration_override_min)
@@ -464,7 +468,7 @@ export async function loadUpcomingForStaff(client: PoolClient, organizationId: s
     location_name: string;
     location_active: boolean;
   }>(
-    `SELECT a.id, a.starts_at, l.timezone, coalesce(u.full_name, a.guest_name) AS client_name,
+    `SELECT a.id, a.starts_at, l.timezone, coalesce(a.guest_name, u.full_name) AS client_name,
             a.service_name_snapshot AS service, l.id AS location_id, l.name AS location_name, l.is_active AS location_active
        FROM appointments a
        JOIN locations l ON l.id = a.location_id

@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { headers } from 'next/headers';
 import { withTenant } from '@/lib/db';
 import { resolveTenantByHost } from '@/lib/tenant';
 import { getAppointmentByToken } from '@/lib/appointments/manage';
 import { isWellFormedToken } from '@/lib/appointments/token';
-import { formatLocalDateTime } from '@/lib/panel/format';
+import { formatLocalDateTime, formatPrice } from '@/lib/panel/format';
 import { ManageActions } from './manage-actions';
 
 export const dynamic = 'force-dynamic';
@@ -57,10 +58,18 @@ export default async function AppointmentPage({ params }: { params: Promise<{ to
           label="Lokacija"
           value={[appointment.locationName, appointment.locationAddress].filter(Boolean).join(', ')}
         />
-        <Row label="Cena" value={`${appointment.price} ${appointment.currency}`} />
+        <Row label="Cena" value={formatPrice(appointment.price, appointment.currency)} />
         <Row label="Status" value={expired ? 'Istekao (nije potvrđen na vreme)' : STATUS_LABELS[appointment.status] ?? appointment.status} />
       </dl>
 
+      {expired && (
+        <p className="mt-4 text-sm">
+          Termin je oslobođen i ne važi.{' '}
+          <Link href="/zakazivanje" className="site-link">
+            Zakažite ponovo
+          </Link>
+        </p>
+      )}
       <ManageActions token={token} canConfirm={appointment.canConfirm} canCancel={appointment.canCancel} />
     </main>
   );

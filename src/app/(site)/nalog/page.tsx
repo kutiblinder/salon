@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { withTenant } from '@/lib/db';
 import { requireSalonSession } from '@/lib/auth/guards';
 import { ResendVerificationButton, SignOutButton } from '../../_auth/auth-forms';
-import { listClientAppointments } from '@/lib/site/account';
+import { hasStaffProfile, listClientAppointments } from '@/lib/site/account';
 import { formatLocalDateTime, formatPrice, STATUS_LABELS } from '@/lib/panel/format';
-import { cancelMyAppointment } from './actions';
+import { CancelButton, ProfileForm } from './account-forms';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Moj nalog', robots: { index: false, follow: false } };
@@ -12,7 +12,7 @@ export const metadata = { title: 'Moj nalog', robots: { index: false, follow: fa
 export default async function AccountPage() {
   const session = await requireSalonSession();
   const orgId = session.realm.organizationId;
-  const { memberships, emailVerified, appointments } = await withTenant(orgId, async (client) => {
+  const { memberships, emailVerified, nameLocked, appointments } = await withTenant(orgId, async (client) => {
     const m = await client.query('SELECT 1 FROM memberships WHERE user_id = $1 LIMIT 1', [session.user.id]);
     const u = await client.query<{ email_verified: boolean }>(
       'SELECT email_verified FROM users WHERE id = $1 AND organization_id = $2',
@@ -21,6 +21,7 @@ export default async function AccountPage() {
     return {
       emailVerified: u.rows[0]?.email_verified === true,
       memberships: m.rowCount ?? 0,
+      nameLocked: await hasStaffProfile(client, orgId, session.user.id),
       appointments: await listClientAppointments(client, orgId, session.user.id),
     };
   });
@@ -44,6 +45,7 @@ export default async function AccountPage() {
           </div>
         )}
       </dl>
+      <ProfileForm name={session.user.name} phone={session.user.phone} nameLocked={nameLocked} />
       {!emailVerified && (
         <section className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
           <p>Email još nije potvrđen. Otvorite link koji smo vam poslali.</p>
@@ -75,12 +77,7 @@ export default async function AccountPage() {
                   Zakaži isto
                 </Link>
                 {a.canCancel && (
-                  <form action={cancelMyAppointment}>
-                    <input type="hidden" name="id" value={a.id} />
-                    <button type="submit" className="min-h-10 rounded-md border border-rose-300 px-3 text-sm text-rose-800">
-                      Otkaži
-                    </button>
-                  </form>
+                  <CancelButton id={a.id} label={`${a.serviceName}, ${formatLocalDateTime(a.startsAt, a.timezone)}`} />
                 )}
               </div>
             </li>

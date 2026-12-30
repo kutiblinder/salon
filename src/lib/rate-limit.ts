@@ -1,15 +1,17 @@
-const hits = new Map<string, number[]>();
+const hits = new Map<string, { times: number[]; expiresAt: number }>();
+/** Iznad ovoliko adresa brisu se one kojima je prozor istekao, da memorija ne raste bez kraja. */
+const PURGE_ABOVE = 5000;
 
 /** Jednostavan limit u memoriji procesa. Vraca false kad je prekoracen. */
 export function rateLimit(key: string, max: number, windowMs: number): boolean {
   const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
-  if (recent.length >= max) {
-    hits.set(key, recent);
-    return false;
+  if (hits.size > PURGE_ABOVE) {
+    for (const [k, entry] of hits) if (entry.expiresAt <= now) hits.delete(k);
   }
+  const recent = (hits.get(key)?.times ?? []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) return false;
   recent.push(now);
-  hits.set(key, recent);
+  hits.set(key, { times: recent, expiresAt: now + windowMs });
   return true;
 }
 

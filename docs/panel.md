@@ -26,15 +26,18 @@ Panel je na domenu salona (`/panel`), samo za naloge tog salona koji imaju clans
 - Prelazi statusa (`src/lib/appointments/status.ts`):
   - `pending -> confirmed` (dugme „Potvrdi rezervaciju“, samo za stare `pending` redove; novi gosti su odmah potvrđeni);
   - `pending/confirmed -> cancelled_by_salon`;
-  - `confirmed -> completed / no_show` tek kad je termin poceo.
-  Zavrseni i otkazani termini se ne menjaju.
+  - `confirmed -> completed / no_show` tek kad je termin poceo;
+  - `completed / no_show -> confirmed` (dugme „Vrati na potvrđen“): ispravka pogresnog klika, klijent ne dobija poruku.
+    Zavrsen ili „nije došao“ ne zauzima vreme, pa se vracanje odbija ako je tu u medjuvremenu zakazan drugi termin.
+  Otkazani termini se ne menjaju.
 - **Termin koji unese salon** (telefonom ili licno):
   - odmah je `confirmed`, a `created_by_user_id` = ko ga je uneo;
   - email je opcion i nema minimalnog vremena unapred (klijent moze biti vec u salonu);
   - saglasnost (`privacy_consent_at`) se ne belezi jer podatke unosi salon. Politika
     privatnosti salona treba da pokrije i ovaj slucaj;
   - zaposleni sa `own_only` zakazuje samo sebi; "bilo ko slobodan" trazi dozvolu nad celom lokacijom.
-- Telefon i email klijenta se prikazuju samo uz `clients.view`.
+- Telefon i email klijenta se prikazuju samo uz `clients.view`. Svuda (kartica, upozorenja, karton, poruke) stoje ime i
+  telefon **uneti uz termin**, a ne sa naloga: klijent moze da zakaze za drugu osobu ili ostavi drugi broj.
 - Poruke klijentu i radnicima: `docs/poruke.md`.
 
 ### Premestanje termina: klijent mora da pristane
@@ -74,7 +77,11 @@ njegove smene, van posebnog radnog vremena objekta, ili radnik vise ne radi u ob
   Slobodan dan: `location_id` i sablon su NULL, vazi u svim objektima. Smena-izuzetak mora imati
   i lokaciju i sablon.
 - Promena rasporeda ne otkazuje postojece termine; novi termini se racunaju po novom rasporedu.
-  Termini koji ostanu van smene dobijaju upozorenje u kalendaru tog dana.
+- Ako bi zbog izmene (izuzetak, „Vrati na nedeljni“, dan u nedeljnom rasporedu, sati u sablonu) zakazani termini ostali van
+  smene, izmena se **ne cuva odmah**, isto kao kod odsustva: prikazu se termini i telefoni, a cuva se na „Sačuvaj ipak,
+  pozvaću klijente“ (`src/lib/panel/schedule-check.ts`). Potvrda vazi samo za prikazane termine. Izuzetak prikazuje sve takve
+  termine tog dana, a sablon i nedeljni raspored samo one koji su do sada stajali u smenu.
+- Termini koji ostanu van smene dobijaju upozorenje u kalendaru tog dana.
 
 ## Odsustva (`/panel/odsustva`)
 
@@ -116,7 +123,8 @@ Kod: `src/lib/hours/manage.ts`, zajednicka forma `src/app/_ui/hours-editor.tsx`.
 
 - Dozvola `clients.view`. Zaposleni sa `own_only` vidi samo klijente koji su imali termin kod njega, i samo te termine.
 - **Karton = broj telefona**: gost i nalog sa istim brojem su jedan karton (i npr. majka i dete, tada
-  uz termin stoji ime). Promena broja znaci nov karton.
+  uz termin stoji ime). Promena broja znaci nov karton: stari termini i beleske ostaju na starom broju, a ako su sa istog
+  naloga, na vrhu kartona stoji link ka drugom broju.
 - Istorija termina, broj dolazaka / nedolazaka / otkazivanja i **beleske** (`client_notes`), koje vidi samo salon:
   svako ko sme da otvori taj karton. Brise ih autor ili nalog koji vidi sve klijente (vlasnik).
 - Licni podaci: karton se otvara preko ID-a termina, a pretraga ide POST-om, da telefon i ime ne ostanu u
@@ -128,6 +136,7 @@ Kod: `src/lib/hours/manage.ts`, zajednicka forma `src/app/_ui/hours-editor.tsx`.
 - Profil (`staff`): ime, titula, opis, redosled. Izmena imena menja i ime naloga.
   Slika (`photo_url`) nije u ovom koraku.
   Bar jedna lokacija. Usluge opcione; prazno trajanje = trajanje sa `location_services`.
+  Iskljucena usluga nije u formi: veza sa radnikom ostaje i vazi kad se usluga ponovo ukljuci.
 - Menja nalog sa `staff.manage` (vlasnik, ili admin platforme u salonu). Menadzer i zaposleni
   nemaju ovu dozvolu.
 - Skidanje lokacije brise `weekly_schedule` i `schedule_exceptions` vezane za tu lokaciju

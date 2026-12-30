@@ -36,6 +36,8 @@ export interface ClientCard {
     clientName: string;
     clientNote: string | null;
   }[];
+  /** Isti nalog zakazivao i sa drugim brojem: to je poseban karton */
+  otherPhones: { phone: string; appointmentId: string }[];
   notes: { id: string; body: string; authorName: string | null; createdAt: Date; canDelete: boolean }[];
 }
 
@@ -68,8 +70,8 @@ export async function searchClients(client: PoolClient, ctx: PanelContext, query
               (count(*) FILTER (WHERE status = 'completed') OVER (PARTITION BY phone))::int AS visits,
               bool_or(position($4 IN translate(lower(name), '${FROM_CHARS}', '${TO_CHARS}')) > 0)
                 OVER (PARTITION BY phone) AS name_match
-         FROM (SELECT a.id, a.starts_at, a.status, coalesce(u.full_name, a.guest_name) AS name,
-                      coalesce(u.phone, a.guest_phone) AS phone
+         FROM (SELECT a.id, a.starts_at, a.status, coalesce(a.guest_name, u.full_name) AS name,
+                      coalesce(a.guest_phone, u.phone) AS phone
                  FROM appointments a
                  JOIN unnest($2::bigint[], $3::bigint[]) AS p(l, s) ON p.l = a.location_id AND p.s = a.staff_id
                  LEFT JOIN users u ON u.id = a.client_user_id
@@ -92,7 +94,7 @@ export async function searchClients(client: PoolClient, ctx: PanelContext, query
 /** Telefon klijenta sa termina, uz proveru da nalog sme da vidi tog klijenta. */
 async function requireClientPhone(client: PoolClient, ctx: PanelContext, appointmentId: string): Promise<string> {
   const res = await client.query<{ location_id: string; staff_id: string; phone: string | null }>(
-    `SELECT a.location_id, a.staff_id, coalesce(u.phone, a.guest_phone) AS phone
+    `SELECT a.location_id, a.staff_id, coalesce(a.guest_phone, u.phone) AS phone
        FROM appointments a LEFT JOIN users u ON u.id = a.client_user_id
       WHERE a.id = $1 AND a.organization_id = $2`,
     [appointmentId, ctx.organizationId],
@@ -109,14 +111,14 @@ export async function loadClientCard(client: PoolClient, ctx: PanelContext, appo
   const res = await client.query<ClientCard['appointments'][number] & { email: string | null; hasAccount: boolean }>(
     `SELECT a.id, a.starts_at AS "startsAt", l.timezone, a.status, a.service_name_snapshot AS "serviceName",
             st.display_name AS "staffName", l.id AS "locationId", l.name AS "locationName",
-            a.price_snapshot::text AS price, coalesce(u.full_name, a.guest_name) AS "clientName",
+            a.price_snapshot::text AS price, coalesce(a.guest_name, u.full_name) AS "clientName",
             a.client_note AS "clientNote", coalesce(u.email, a.guest_email)::text AS email, u.id IS NOT NULL AS "hasAccount"
        FROM appointments a
        JOIN unnest($2::bigint[], $3::bigint[]) AS p(l, s) ON p.l = a.location_id AND p.s = a.staff_id
        JOIN locations l ON l.id = a.location_id
        JOIN staff st ON st.id = a.staff_id
        LEFT JOIN users u ON u.id = a.client_user_id
-      WHERE a.organization_id = $1 AND coalesce(u.phone, a.guest_phone) = $4
+      WHERE a.organization_id = $1 AND coalesce(a.guest_phone, u.phone) = $4
       ORDER BY a.starts_at DESC`,
     [ctx.organizationId, locationIds, staffIds, phone],
   );
@@ -126,6 +128,15 @@ export async function loadClientCard(client: PoolClient, ctx: PanelContext, appo
       WHERE n.organization_id = $1 AND n.client_phone = $2
       ORDER BY n.created_at DESC, n.id DESC`,
     [ctx.organizationId, phone],
+  );
+  const others = await client.query<{ phone: string; appointmentId: string }>(
+    `SELECT DISTINCT ON (a.guest_phone) a.guest_phone AS phone, a.id AS "appointmentId"
+       FROM appointments a
+       JOIN unnest($2::bigint[], $3::bigint[]) AS p(l, s) ON p.l = a.location_id AND p.s = a.staff_id
+      WHERE a.organization_id = $1 AND a.guest_phone <> $4
+        AND a.client_user_id IN (SELECT x.client_user_id FROM appointments x WHERE x.id = ANY($5::bigint[]))
+      ORDER BY a.guest_phone, a.starts_at DESC`,
+    [ctx.organizationId, locationIds, staffIds, phone, res.rows.map((r) => r.id)],
   );
   const count = (status: AppointmentStatus) => res.rows.filter((r) => r.status === status).length;
   return {
@@ -137,6 +148,7 @@ export async function loadClientCard(client: PoolClient, ctx: PanelContext, appo
     noShow: count('no_show'),
     cancelledByClient: count('cancelled_by_client'),
     appointments: res.rows,
+    otherPhones: others.rows,
     notes: notes.rows.map((n) => ({
       id: n.id,
       body: n.body,

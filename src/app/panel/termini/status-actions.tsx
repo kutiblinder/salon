@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import type { PanelStatusAction } from '@/lib/appointments/status';
+import type { AppointmentStatus, PanelStatusAction } from '@/lib/appointments/status';
 import { changeAppointmentStatus } from './actions';
 
 const LABELS: Record<PanelStatusAction, string> = {
@@ -18,7 +18,17 @@ const STYLES: Record<PanelStatusAction, string> = {
   no_show: 'border border-rose-300 text-rose-800',
 };
 
-export function StatusActions({ appointmentId, actions }: { appointmentId: string; actions: PanelStatusAction[] }) {
+export function StatusActions({
+  appointmentId,
+  status,
+  actions,
+}: {
+  appointmentId: string;
+  status: AppointmentStatus;
+  actions: PanelStatusAction[];
+}) {
+  // Iz "zavrsen" / "nije dosao" potvrda je ispravka pogresnog klika, ne potvrda rezervacije
+  const undo = status === 'completed' || status === 'no_show';
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -42,9 +52,9 @@ export function StatusActions({ appointmentId, actions }: { appointmentId: strin
             type="button"
             disabled={pending}
             onClick={() => run(to)}
-            className={`min-h-10 rounded-md px-3 text-sm font-medium disabled:opacity-50 ${STYLES[to]}`}
+            className={`min-h-10 rounded-md px-3 text-sm font-medium disabled:opacity-50 ${undo ? STYLES.cancelled_by_salon : STYLES[to]}`}
           >
-            {LABELS[to]}
+            {undo ? 'Vrati na potvrđen' : LABELS[to]}
           </button>
         ))}
       </div>

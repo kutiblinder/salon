@@ -305,7 +305,7 @@ function AppointmentCard({
           Gost još nije potvrdio emailom. Ako ne potvrdi u roku od sat vremena, termin se oslobađa.
         </p>
       )}
-      <StatusActions appointmentId={a.id} actions={availableActions(a.status, a.startsAt.getTime(), nowMs)} />
+      <StatusActions appointmentId={a.id} status={a.status} actions={availableActions(a.status, a.startsAt.getTime(), nowMs)} />
       {isMovable(a.status, a.endsAt.getTime(), nowMs) && (
         <details className="mt-3 border-t border-neutral-200 pt-3">
           <summary className="cursor-pointer text-sm font-medium">Premesti termin</summary>

@@ -130,6 +130,26 @@ test('skidanje lokacije brise smenu na toj lokaciji', async () => {
   assert.equal(leftover.rowCount, 0);
 });
 
+test('cuvanje profila ne brise vezu sa iskljucenom uslugom', async () => {
+  const off = testId();
+  await getPool().query(`INSERT INTO services (id, organization_id, name) VALUES ($1, $2, 'Farbanje')`, [off, ORG]);
+  const profile = { name: 'Vera', title: null, bio: null, sortOrder: 0, locationIds: [LOC_A] };
+  const created = await asUser(OWNER_USER, (client, ctx) =>
+    createStaff(client, ctx, {
+      ...profile,
+      services: [
+        { serviceId: SERVICE, durationOverrideMin: null },
+        { serviceId: off, durationOverrideMin: 90 },
+      ],
+    }),
+  );
+  await getPool().query('UPDATE services SET is_active = false WHERE id = $1', [off]);
+  // Forma ne prikazuje iskljucenu uslugu; aktivna je odstiklirana
+  await asUser(OWNER_USER, (client, ctx) => updateStaff(client, ctx, { ...profile, staffId: created.id, services: [] }));
+  const rows = await getPool().query(`SELECT service_id, duration_override_min FROM staff_services WHERE staff_id = $1`, [created.id]);
+  assert.deepEqual(rows.rows, [{ service_id: off, duration_override_min: 90 }]);
+});
+
 test('nalog: novi email dobija lozinku; isti email u salonu se veze', async () => {
   const created = await asUser(OWNER_USER, (client, ctx) =>
     createStaff(client, ctx, {

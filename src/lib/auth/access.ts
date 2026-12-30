@@ -11,22 +11,18 @@ export function isSalonUnavailable(status: string): boolean {
  */
 export async function loginDeniedReason(
   client: PoolClient,
-  input: { organizationId: string; userId?: string; email?: string },
+  input: { organizationId: string; userId: string },
 ): Promise<string | null> {
   const org = await client.query<{ status: string }>(`SELECT status FROM organizations WHERE id = $1`, [
     input.organizationId,
   ]);
   if (!org.rows[0] || org.rows[0].status === 'inactive') return 'Sajt nije dostupan.';
 
-  if (!input.userId && !input.email) return null;
-
   const staff = await client.query<{ is_active: boolean; user_id: string }>(
     `SELECT s.is_active, s.user_id
        FROM staff s
-       JOIN users u ON u.id = s.user_id AND u.organization_id = s.organization_id
-      WHERE s.organization_id = $1
-        AND (($2::bigint IS NOT NULL AND s.user_id = $2) OR ($3::citext IS NOT NULL AND u.email = $3))`,
-    [input.organizationId, input.userId ?? null, input.email ?? null],
+      WHERE s.organization_id = $1 AND s.user_id = $2`,
+    [input.organizationId, input.userId],
   );
   const row = staff.rows[0];
   if (!row || row.is_active) return null;

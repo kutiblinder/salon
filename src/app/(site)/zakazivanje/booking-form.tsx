@@ -160,7 +160,7 @@ export function BookingForm({
       if (!res.ok) {
         // Zauzet u medjuvremenu: osvezi slobodne termine, pa tek onda prikazi poruku
         if (res.status === 409) await loadSlots(date);
-        setError(data.message ?? 'Zakazivanje nije uspelo. Izaberite drugi termin.');
+        setError(data.message ?? 'Zakazivanje nije uspelo. Osvežite stranicu i pokušajte ponovo.');
         return;
       }
       setDone({

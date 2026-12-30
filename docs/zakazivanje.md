@@ -20,7 +20,7 @@ Odluke donete pri implementaciji koje nisu bile u `CLAUDE.md`. Svaku može da pr
 3. Gost otvara link `/termin/<token>`: otkaz (`POST /api/appointments/cancel`) uvek; potvrda
    (`POST /api/appointments/confirm`) samo dok je `pending`.
 
-Greške: `400` neispravan unos (`invalid_*`, `consent_required`), `404` salon/lokacija/usluga ne postoji,
+Greške: `400` neispravan unos (`invalid_*`, `consent_required`) sa porukom na srpskom (`src/lib/appointments/messages.ts`), `404` salon/lokacija/usluga ne postoji,
 `409 slot_unavailable` (termin nije u slobodnim terminima: van smene, van posebnog radnog vremena objekta, van koraka, prošlost, > 90 dana),
 `409 slot_taken` (neko je upravo zauzeo termin; hvata se greška `23P01` iz baze).
 
@@ -37,6 +37,8 @@ Greške: `400` neispravan unos (`invalid_*`, `consent_required`), `404` salon/lo
   Stranica sa tokenom ima `noindex` i `<meta name="referrer" content="no-referrer">`.
 - **Istekao `pending` postaje `cancelled_by_client`.** Ističe ga `npm run jobs:expire-pending`
   (u produkciji cron svaki minut), a dodatno i svako novo zakazivanje u tom salonu.
+  Slobodni termini i kalendar preskaču isteklu rezervaciju **čim istekne rok**, i ako posao ne radi (lokalno se ne pokreće sam).
+  Na `/termin/<token>` tada piše da je istekla i da termin više ne važi.
 - **Otkazivanje je dozvoljeno do početka termina.** Kasnije podešavanje salona (npr. najkasnije 2 h ranije).
 - **"Bilo koji radnik"**: bira se radnik sa najmanje termina tog dana (`pickStaff`); ako ga je neko
   upravo zauzeo, probaju se ostali slobodni u tom trenutku (savepoint + ponovni pokušaj).
@@ -53,4 +55,5 @@ Greške: `400` neispravan unos (`invalid_*`, `consent_required`), `404` salon/lo
 - Ulogovani klijent na domenu salona: `POST /api/appointments` bez `guest` polja, odmah `confirmed`, `client_user_id`.
 - Salon u `draft`: `GET /api/availability` i `POST /api/appointments` vraćaju 403.
 - Salon u `inactive`: sajt i API se ponašaju kao da salona nema (404 / „Sajt nije dostupan“).
-- Limit: 10 zakazivanja po IP-u na sat.
+- Limit: 10 zakazivanja po IP-u na sat. Broje se samo ispravno popunjeni zahtevi (pogrešan telefon ne troši limit);
+  grub limit za sve zahteve je 100 na sat.

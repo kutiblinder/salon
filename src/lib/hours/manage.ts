@@ -120,7 +120,7 @@ async function loadConflicts(
   }>(
     `SELECT a.id, a.location_id, a.staff_id, st.display_name AS staff, a.starts_at, a.duration_snapshot_min AS duration,
             l.timezone, a.service_name_snapshot AS service,
-            coalesce(u.full_name, a.guest_name) AS name, coalesce(u.phone, a.guest_phone) AS phone
+            coalesce(a.guest_name, u.full_name) AS name, coalesce(a.guest_phone, u.phone) AS phone
        FROM appointments a
        JOIN locations l ON l.id = a.location_id
        JOIN staff st ON st.id = a.staff_id
