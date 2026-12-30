@@ -6,9 +6,10 @@
  * .env i Claude fajlovi koji vec postoje se ne diraju.
  */
 import { existsSync } from 'node:fs';
-import { cp, mkdir } from 'node:fs/promises';
+import { cp } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { copyFolder } from '../src/lib/backup/copy';
 import { storageRoot } from '../src/lib/storage';
 import {
   ENV_FILE,
@@ -43,14 +44,13 @@ async function main(): Promise<void> {
 
   const media = path.join(source, 'media');
   if (existsSync(media)) {
-    await cp(media, storageRoot(), { recursive: true });
+    await copyFolder(media, storageRoot(), { overwrite: true });
     console.log('Slike vracene.');
   }
 
   const claude = path.join(source, 'claude');
   if (existsSync(claude)) {
-    await mkdir(claudeProjectDir(), { recursive: true });
-    await cp(claude, claudeProjectDir(), { recursive: true, force: false });
+    await copyFolder(claude, claudeProjectDir(), { overwrite: false });
     console.log('Claude memorija i razgovori vraceni (postojeci fajlovi nisu menjani).');
   }
 

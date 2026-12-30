@@ -6,6 +6,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { copyFolder } from '../src/lib/backup/copy';
 import { backupName, expiredBackups } from '../src/lib/backup/naming';
 import { storageRoot } from '../src/lib/storage';
 import {
@@ -27,9 +28,10 @@ const RESTORE_NOTE = `Rezervna kopija projekta salon. Sadrzi lozinke i podatke k
 Posle nove instalacije Windowsa:
 1. Instaliraj Git, Node.js 22+, Docker Desktop (pokreni ga) i Claude Code.
 2. Ako E:\\salon ne postoji: git clone https://github.com/kutiblinder/salon.git E:\\salon
-3. U PowerShell-u: cd E:\\salon ; npm install ; npm run restore
-4. PowerShell kao Administrator: npm run hosts:dev
-5. npm run dev
+3. Ako postoji E:\\claude-zapisi\\E--salon, prvo napravi precicu ka njemu (komanda je u docs/rezervna-kopija.md).
+4. U PowerShell-u: cd E:\\salon ; npm install ; npm run restore
+5. PowerShell kao Administrator: npm run hosts:dev
+6. npm run dev
 
 Detalji: docs/rezervna-kopija.md u projektu.
 `;
@@ -72,10 +74,10 @@ async function main(): Promise<void> {
     }
 
     await cp(ENV_FILE, path.join(temp, 'env.txt'));
-    if (existsSync(storageRoot())) await cp(storageRoot(), path.join(temp, 'media'), { recursive: true });
+    if (existsSync(storageRoot())) await copyFolder(storageRoot(), path.join(temp, 'media'), { overwrite: true });
     else console.warn('Nema foldera sa slikama, preskacem.');
     if (existsSync(claudeProjectDir())) {
-      await cp(claudeProjectDir(), path.join(temp, 'claude'), { recursive: true });
+      await copyFolder(claudeProjectDir(), path.join(temp, 'claude'), { overwrite: true });
     } else console.warn(`Nema Claude podataka u ${claudeProjectDir()}, preskacem.`);
     await writeFile(path.join(temp, 'KAKO-VRATITI.txt'), RESTORE_NOTE);
 

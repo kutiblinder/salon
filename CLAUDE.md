@@ -109,7 +109,7 @@ Pazi na kontrast boje teksta na primarnoj boji salona.
 ## Trenutno stanje (azurirati posle svakog vecog koraka)
 
 Gotovo i **provereno** na pravoj bazi (Postgres 16 u Dockeru, Next 16.5, `package-lock.json` u repou).
-`npm test`: 167 jedinicnih testova; `npm run test:db`: 97 integracionih testova; typecheck i `next build` prolaze;
+`npm test`: 170 jedinicnih testova; `npm run test:db`: 97 integracionih testova; typecheck i `next build` prolaze;
 migracije (001-009) prolaze na praznoj bazi.
 ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
 - `src/lib/availability/`: `time.ts` (zone, DST, datumi), `schedule.ts` (`resolveShift`),
