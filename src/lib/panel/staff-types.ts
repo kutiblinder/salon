@@ -5,7 +5,29 @@ export interface StaffListItem {
   isActive: boolean;
   locationNames: string[];
   email: string | null;
+  /** Predstojeci zakazani termini; kod arhiviranog znaci da klijente treba pozvati */
+  upcoming: number;
+  /** false: svi objekti su mu u arhivi, pa ne prima termine */
+  hasActiveLocation: boolean;
 }
+
+/** Predstojeci termin radnika koji se arhivira. */
+export interface UpcomingAppointment {
+  id: string;
+  date: string;
+  time: string;
+  clientName: string;
+  serviceName: string;
+  locationId: string;
+  locationName: string;
+  locationActive: boolean;
+}
+
+/** upcoming: radnik NIJE arhiviran, ima zakazane termine koje korisnik jos nije potvrdio */
+export type ArchiveStaffState =
+  | { ok: true; data: { message: string; upcoming?: UpcomingAppointment[] } }
+  | { ok: false; error: string }
+  | null;
 
 export interface StaffServiceAssignment {
   serviceId: string;

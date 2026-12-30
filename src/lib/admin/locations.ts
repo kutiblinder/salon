@@ -155,33 +155,21 @@ export async function updateLocation(
     email: string | null;
     slotStepMin: number;
     sortOrder: number;
-    isActive: boolean;
     hours: LocationHour[];
   },
 ): Promise<void> {
   requireManage(ctx);
-  const prev = await client.query<{ name: string; is_active: boolean }>(
-    `SELECT name, is_active FROM locations WHERE id = $1 AND organization_id = $2`,
+  const prev = await client.query<{ name: string }>(
+    `SELECT name FROM locations WHERE id = $1 AND organization_id = $2`,
     [input.locationId, ctx.organizationId],
   );
   if (!prev.rows[0]) throw new AdminError('Objekat ne postoji.');
 
-  if (!input.isActive) {
-    const others = await client.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM locations
-        WHERE organization_id = $1 AND is_active AND id <> $2`,
-      [ctx.organizationId, input.locationId],
-    );
-    if (others.rows[0].n === 0) {
-      throw new AdminError('Mora ostati bar jedan aktivan objekat.');
-    }
-  }
-
   await client.query(
     `UPDATE locations
         SET name = $2, address = $3, city = $4, phone = $5, email = $6,
-            slot_step_min = $7, sort_order = $8, is_active = $9
-      WHERE id = $1 AND organization_id = $10`,
+            slot_step_min = $7, sort_order = $8
+      WHERE id = $1 AND organization_id = $9`,
     [
       input.locationId,
       input.name,
@@ -191,7 +179,6 @@ export async function updateLocation(
       input.email,
       input.slotStepMin,
       input.sortOrder,
-      input.isActive,
       ctx.organizationId,
     ],
   );
@@ -203,45 +190,86 @@ export async function updateLocation(
     objectType: 'location',
     objectId: input.locationId,
     oldValue: prev.rows[0],
-    newValue: { name: input.name, isActive: input.isActive, city: input.city },
+    newValue: { name: input.name, city: input.city },
   });
 }
 
-export async function deleteLocation(client: PoolClient, ctx: AdminContext, locationId: string): Promise<void> {
+/** Predstojeci termini na objektu i radnici koji bi bez njega ostali bez aktivnog objekta. */
+export async function loadLocationUsage(
+  client: PoolClient,
+  ctx: AdminContext,
+  locationId: string,
+): Promise<{ upcoming: number; staffWithoutOther: string[] }> {
   requireManage(ctx);
-  const prev = await client.query<{ name: string }>(
-    `SELECT name FROM locations WHERE id = $1 AND organization_id = $2`,
-    [locationId, ctx.organizationId],
-  );
-  if (!prev.rows[0]) throw new AdminError('Objekat ne postoji.');
-
-  const others = await client.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM locations WHERE organization_id = $1 AND id <> $2`,
-    [ctx.organizationId, locationId],
-  );
-  if (others.rows[0].n === 0) throw new AdminError('Mora ostati bar jedan objekat.');
-
-  const future = await client.query<{ n: number }>(
+  const upcoming = await client.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM appointments
-      WHERE location_id = $1 AND organization_id = $2
-        AND status IN ('pending', 'confirmed') AND starts_at > now()`,
+      WHERE location_id = $1 AND organization_id = $2 AND status IN ('pending', 'confirmed') AND ends_at > now()`,
     [locationId, ctx.organizationId],
   );
-  if (future.rows[0].n > 0) {
-    throw new AdminError('Na ovom objektu ima zakazanih termina. Otkažite ih pa obrišite objekat.');
-  }
+  const staff = await client.query<{ name: string }>(
+    `SELECT s.display_name AS name
+       FROM staff s JOIN staff_locations sl ON sl.staff_id = s.id
+      WHERE sl.location_id = $1 AND s.organization_id = $2 AND s.is_active
+        AND NOT EXISTS (SELECT 1 FROM staff_locations o JOIN locations l ON l.id = o.location_id
+                         WHERE o.staff_id = s.id AND l.is_active AND l.id <> $1)
+      ORDER BY s.sort_order, s.display_name`,
+    [locationId, ctx.organizationId],
+  );
+  return { upcoming: upcoming.rows[0].n, staffWithoutOther: staff.rows.map((r) => r.name) };
+}
 
-  await client.query(`DELETE FROM appointments WHERE location_id = $1 AND organization_id = $2`, [
-    locationId,
-    ctx.organizationId,
-  ]);
-  await client.query(`DELETE FROM locations WHERE id = $1 AND organization_id = $2`, [locationId, ctx.organizationId]);
+/**
+ * Arhiviranje umesto brisanja: objekat se sklanja sa sajta i iz panela, a termini, cene i smene ostaju.
+ * Sa predstojecim terminima se odbija: panel arhiviran objekat ne prikazuje, pa bi ostali nevidljivi.
+ */
+export async function archiveLocation(
+  client: PoolClient,
+  ctx: AdminContext,
+  locationId: string,
+): Promise<{ staffWithoutOther: string[] }> {
+  requireManage(ctx);
+  // Zakljucava sve objekte salona: dva istovremena arhiviranja ne smeju da ugase i poslednji
+  const all = await client.query<{ id: string; name: string; is_active: boolean }>(
+    `SELECT id, name, is_active FROM locations WHERE organization_id = $1 ORDER BY id FOR UPDATE`,
+    [ctx.organizationId],
+  );
+  const row = all.rows.find((r) => r.id === locationId);
+  if (!row) throw new AdminError('Objekat ne postoji.');
+  if (!row.is_active) return { staffWithoutOther: [] };
+  if (!all.rows.some((r) => r.is_active && r.id !== locationId)) {
+    throw new AdminError('Mora ostati bar jedan aktivan objekat.');
+  }
+  const usage = await loadLocationUsage(client, ctx, locationId);
+  if (usage.upcoming > 0) {
+    throw new AdminError(
+      `Na ovom objektu ima zakazanih termina: ${usage.upcoming}. Salon prvo treba da pozove klijente i otkaže termine u panelu.`,
+    );
+  }
+  await client.query(`UPDATE locations SET is_active = false WHERE id = $1`, [locationId]);
   await writeAudit(client, {
     organizationId: ctx.organizationId,
     userId: ctx.actor.userId,
-    action: 'locations.delete',
+    action: 'locations.archive',
     objectType: 'location',
     objectId: locationId,
-    oldValue: prev.rows[0],
+    oldValue: { name: row.name },
+  });
+  return { staffWithoutOther: usage.staffWithoutOther };
+}
+
+export async function restoreLocation(client: PoolClient, ctx: AdminContext, locationId: string): Promise<void> {
+  requireManage(ctx);
+  const res = await client.query<{ name: string }>(
+    `UPDATE locations SET is_active = true WHERE id = $1 AND organization_id = $2 AND NOT is_active RETURNING name`,
+    [locationId, ctx.organizationId],
+  );
+  if (!res.rows[0]) throw new AdminError('Objekat nije u arhivi.');
+  await writeAudit(client, {
+    organizationId: ctx.organizationId,
+    userId: ctx.actor.userId,
+    action: 'locations.restore',
+    objectType: 'location',
+    objectId: locationId,
+    newValue: { name: res.rows[0].name },
   });
 }

@@ -11,31 +11,6 @@ export async function dropOrganizationSessions(client: PoolClient, organizationI
 }
 
 /**
- * Posle brisanja staff profila: skida ulogu staff. Ako nalog nije vlasnik/menadžer,
- * briše nalog (sesije i lozinka idu sa njim) da se više ne može prijaviti.
- */
-export async function removeStaffLogin(
-  client: PoolClient,
-  organizationId: string,
-  userId: string,
-): Promise<void> {
-  await client.query(
-    `DELETE FROM memberships WHERE user_id = $1 AND organization_id = $2 AND role = 'staff'`,
-    [userId, organizationId],
-  );
-  const keep = await client.query(
-    `SELECT 1 FROM memberships
-      WHERE user_id = $1 AND organization_id = $2 AND role IN ('owner', 'manager')`,
-    [userId, organizationId],
-  );
-  if (keep.rows[0]) return;
-
-  await client.query(`UPDATE appointments SET created_by_user_id = NULL WHERE created_by_user_id = $1`, [userId]);
-  await dropUserSessions(client, userId);
-  await client.query(`DELETE FROM users WHERE id = $1 AND organization_id = $2`, [userId, organizationId]);
-}
-
-/**
  * Pozvati pre dodele uloge postojećem nalogu salona. Registracija ne proverava email, pa je
  * nalog mogao da otvori neko drugi na tuđu adresu. Takvom nalogu (email nepotvrđen i još nema
  * nijednu ulogu) menja lozinku i gasi sesije, da stara lozinka ne dobije pristup panelu.

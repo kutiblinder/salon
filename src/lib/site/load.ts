@@ -94,8 +94,12 @@ export async function loadSiteLocations(client: PoolClient, organizationId: stri
 
 export async function loadSiteStaff(client: PoolClient, organizationId: string): Promise<SiteStaff[]> {
   const res = await client.query<{ id: string; display_name: string; title: string | null; bio: string | null }>(
-    `SELECT id, display_name, title, bio FROM staff
-      WHERE organization_id = $1 AND is_active ORDER BY sort_order, display_name`,
+    // Bez aktivnog objekta (npr. objekat je u arhivi) radnik ne radi nigde, pa nije ni u timu
+    `SELECT id, display_name, title, bio FROM staff s
+      WHERE organization_id = $1 AND is_active
+        AND EXISTS (SELECT 1 FROM staff_locations sl JOIN locations l ON l.id = sl.location_id
+                     WHERE sl.staff_id = s.id AND l.is_active)
+      ORDER BY sort_order, display_name`,
     [organizationId],
   );
   return res.rows.map((r) => ({ id: r.id, name: r.display_name, title: r.title, bio: r.bio }));

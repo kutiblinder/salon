@@ -108,7 +108,7 @@ Pazi na kontrast boje teksta na primarnoj boji salona.
 ## Trenutno stanje (azurirati posle svakog vecog koraka)
 
 Gotovo i **provereno** na pravoj bazi (Postgres 16 u Dockeru, Next 16.5, `package-lock.json` u repou).
-`npm test`: 133 jedinicna testa; `npm run test:db`: 86 integracionih testova; typecheck i `next build` prolaze;
+`npm test`: 133 jedinicna testa; `npm run test:db`: 88 integracionih testova; typecheck i `next build` prolaze;
 migracije (001-007) prolaze na praznoj bazi.
 ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
 - `src/lib/availability/`: `time.ts` (zone, DST, datumi), `schedule.ts` (`resolveShift`),
@@ -148,11 +148,12 @@ ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
   `/admin/nalozi` vlasnik / menadzer / zaposleni u izabranom salonu (lozinka jednom, nije u auditu),
   `/admin/objekti` vise lokacija (adresa, sati; cene se kopiraju sa postojeceg),
   `/admin/sadrzaj` naziv, poddomen (slug), status (`draft` / `published` / `inactive`), primarna boja, tekstovi
-  (`site_content` + istorija). `/admin/zaposleni` profil (ime, objekti, usluge, nalog), deaktivacija i brisanje.
+  (`site_content` + istorija). `/admin/zaposleni` profil (ime, objekti, usluge, nalog).
   Brisanje salona sa liste
-  (`/admin`) i objekta sa `/admin/objekti` (ne poslednji; ne sa budućim terminima).
+  (`/admin`). **Zaposleni i objekti se ne brišu, nego arhiviraju** (`is_active = false`, može da se vrati):
+  stari termini, smene, cene i nalog ostaju. Radnik sa predstojećim terminima traži potvrdu da će klijenti biti
+  pozvani; objekat sa predstojećim terminima i poslednji aktivan objekat ne mogu u arhivu.
   Neaktivan salon: sajt ugašen (nema prijave ni panela) dok se ne plati / ne objavi ponovo.
-  Zaposleni: deaktivacija ostavlja profil bez prijave; brisanje uklanja i nalog.
   `/admin/logovi` pregled `audit_log` za izabrani salon.
   Izmene u salonu kroz `runAdminAction()`; salon uvek iz `sessions.active_organization_id`.
 - **Admin: cene** (korak 5, deo 2): `/admin/cene` katalog usluga i cena/trajanje/buffer po lokaciji.

@@ -17,6 +17,8 @@ export default async function ClientCardPage({ params }: { params: Promise<{ id:
     if (error instanceof PanelError) notFound();
     throw error;
   });
+  // Panel ne prikazuje arhiviran objekat, pa termin na njemu nema link
+  const activeLocations = new Set(ctx.locations.map((l) => l.id));
   const timezone = ctx.locations[0]?.timezone ?? 'Europe/Belgrade';
   // Vise osoba na istom broju (npr. majka i dete): ime stoji uz svaki termin
   const manyNames = new Set(card.appointments.map((a) => a.clientName)).size > 1;
@@ -67,12 +69,12 @@ export default async function ClientCardPage({ params }: { params: Promise<{ id:
           {card.appointments.map((a) => (
             <li key={a.id} className="rounded-lg border border-neutral-200 bg-white p-3">
               <div className="flex items-start justify-between gap-2">
-                <Link
+                {activeLocations.has(a.locationId) ? <Link
                   href={`/panel/termini?lokacija=${a.locationId}&datum=${localDateOf(a.startsAt.getTime(), a.timezone)}&termin=${a.id}`}
                   className="font-medium underline"
                 >
                   {formatLocalDateTime(a.startsAt.toISOString(), a.timezone)}
-                </Link>
+                </Link> : <span className="font-medium">{formatLocalDateTime(a.startsAt.toISOString(), a.timezone)}</span>}
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[a.status]}`}>{STATUS_LABELS[a.status]}</span>
               </div>
               <p className="mt-1 text-sm text-neutral-700">

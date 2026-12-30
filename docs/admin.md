@@ -25,9 +25,13 @@ kao korisnika. Prijava: nalog sa `organization_id` NULL i ulogom `admin` na plat
 
 - Dozvola `locations.manage` (admin). Naziv, adresa, grad, telefon, email, korak termina, radno vreme.
 - Novi objekat kopira cene sa postojećeg (ako ih ima). Zaposlene i smene i dalje dodeljujete u panelu.
-- Deaktivacija: bar jedan objekat mora ostati aktivan. Brisanje: bar jedan objekat mora ostati
-  (i aktivan i neaktivan). Objekat sa budućim zakazanim terminima se ne briše; prošli termini
-  na njemu se obrišu.
+- **Arhiviranje umesto brisanja** (`is_active = false`, dugme na stranici objekta): objekat se ne vidi na sajtu ni
+  u panelu i ne prima termine. Stari termini, cene, zaposleni i smene ostaju, pa „Vrati iz arhive“ vraća sve.
+  Brisanje objekta više ne postoji.
+  - Bar jedan objekat mora ostati aktivan.
+  - Sa predstojećim terminima se odbija (upozorenje sa brojem na stranici): panel arhiviran objekat ne prikazuje, pa bi
+    termini ostali nevidljivi. Salon prvo zove klijente i otkazuje termine u panelu.
+  - Aplikacija upozorava koji radnici bi ostali bez aktivnog objekta. Oni ne primaju termine i nisu u timu na sajtu.
 - Kontakt i cenovnik prikazuju sve aktivne objekte. Zakazivanje nudi izbor samo kad ima **više**
   objekata sa cenom; jedan objekat se bira sam.
 
@@ -48,9 +52,8 @@ kao korisnika. Prijava: nalog sa `organization_id` NULL i ulogom `admin` na plat
 - Lista, novi profil i izmena (`/admin/zaposleni/[id]`): ime, titula, opis, redosled, aktivan,
   objekti, usluge, nalog za prijavu. Ista logika kao panel (`src/lib/panel/staff.ts`).
   Promena imena ažurira i `users.full_name` ako postoji nalog.
-- Deaktivacija: profil ostaje, nema prijave ni zakazivanja kod njega (sesije se brišu).
-  Brisanje: odbija se ako ima buduće termine; inače se brišu termini tog zaposlenog, profil i
-  nalog za prijavu (osim ako je isti nalog vlasnik/menadžer).
+- **Arhiviranje umesto brisanja**: ista pravila kao u panelu (`docs/panel.md`, Zaposleni). Arhiva je na dnu liste.
+  Admin vidi predstojeće termine, ali ih premešta ili otkazuje salon u panelu.
 
 ## Sadrzaj (`/admin/sadrzaj`)
 

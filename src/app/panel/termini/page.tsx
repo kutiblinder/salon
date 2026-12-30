@@ -58,6 +58,7 @@ export default async function AppointmentsPage({
   const orphan = appointments.filter(
     (a) => !staffFilter && !bookableStaff.some((s) => s.id === a.staffId),
   );
+  const showStaff = showStaffName || orphan.length > 0;
   if (orphan.length > 0) columns.push({ id: 'other', name: 'Ostali', items: orphan });
 
   const listView = params.prikaz === 'lista';
@@ -87,7 +88,7 @@ export default async function AppointmentsPage({
       today={today}
       staff={bookableStaff}
       warning={warnings.get(a.id) ?? null}
-      showStaffName={showStaffName || a.id === selected?.id}
+      showStaffName={showStaff || a.id === selected?.id}
       highlighted={a.id === selected?.id}
     />
   );

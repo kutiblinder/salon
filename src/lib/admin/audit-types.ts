@@ -46,6 +46,10 @@ export const ACTION_LABELS: Record<string, string> = {
   'staff.create': 'Novi zaposleni',
   'staff.login.create': 'Nalog zaposlenog',
   'staff.update': 'Izmena zaposlenog',
+  'staff.archive': 'Zaposleni u arhivi',
+  'staff.restore': 'Zaposleni vraćen iz arhive',
+  'locations.archive': 'Objekat u arhivi',
+  'locations.restore': 'Objekat vraćen iz arhive',
   'staff.delete': 'Obrisan zaposleni',
   'user.create': 'Novi nalog',
 };

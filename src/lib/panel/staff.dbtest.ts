@@ -8,7 +8,8 @@ import type { PoolClient } from 'pg';
 import { getPool, withTenant } from '../db';
 import { loginDeniedReason } from '../auth/access';
 import { loadPanelContext, PanelError, type PanelContext, type SalonSession } from './core';
-import { createStaff, createStaffLogin, deleteStaff, getStaff, updateStaff } from './staff';
+import { loadSiteStaff } from '../site/load';
+import { archiveStaff, createStaff, createStaffLogin, getStaff, listStaff, restoreStaff, updateStaff } from './staff';
 
 const ORG = testId();
 const LOC_A = testId();
@@ -117,7 +118,6 @@ test('skidanje lokacije brise smenu na toj lokaciji', async () => {
       name: 'Cica',
       title: null,
       bio: null,
-      isActive: true,
       sortOrder: 0,
       locationIds: [LOC_A],
       services: [],
@@ -191,103 +191,112 @@ test('nalog: novi email dobija lozinku; isti email u salonu se veze', async () =
   assert.equal(membership.rowCount, 1);
 });
 
-test('briše profil i nalog za prijavu', async () => {
+async function newStaff(name: string, locationIds: string[]) {
   const created = await asUser(OWNER_USER, (client, ctx) =>
-    createStaff(client, ctx, {
-      name: 'Filip',
-      title: null,
-      bio: null,
-      sortOrder: 0,
-      locationIds: [LOC_A],
-      services: [],
-    }),
+    createStaff(client, ctx, { name, title: null, bio: null, sortOrder: 0, locationIds, services: [] }),
   );
-  const login = await asUser(OWNER_USER, (client, ctx) =>
-    createStaffLogin(client, ctx, { staffId: created.id, email: 'filip@test.rs', password: 'lozinka-8-znakova' }),
+  return created.id;
+}
+
+/** offset: SQL interval u odnosu na sada, npr. '-3 days' */
+async function addAppointment(staffId: string, offset: string): Promise<string> {
+  const res = await getPool().query<{ id: string }>(
+    `INSERT INTO appointments (
+       organization_id, location_id, staff_id, service_id, guest_name, guest_phone,
+       starts_at, ends_at, service_name_snapshot, price_snapshot, duration_snapshot_min, status
+     ) VALUES ($1, $2, $3, $4, 'Gost', '060', now() + $5::interval, now() + $5::interval + interval '30 min',
+               'Šišanje', 1000, 30, 'confirmed') RETURNING id`,
+    [ORG, LOC_A, staffId, SERVICE, offset],
   );
-  assert.equal(login.kind, 'created');
-  const user = await getPool().query<{ id: string }>(`SELECT id FROM users WHERE email = 'filip@test.rs'`);
+  return res.rows[0].id;
+}
+
+test('arhiviranje čuva termine i nalog, gasi prijavu; vraćanje je ponovo uključuje', async () => {
+  const id = await newStaff('Hana', [LOC_A]);
+  await asUser(OWNER_USER, (client, ctx) =>
+    createStaffLogin(client, ctx, { staffId: id, email: 'hana@test.rs', password: 'lozinka-8-znakova' }),
+  );
+  const user = await getPool().query<{ id: string }>(`SELECT id FROM users WHERE email = 'hana@test.rs' AND organization_id = $1`, [ORG]);
+  const userId = user.rows[0].id;
   const sessionId = testId();
   await getPool().query(
     `INSERT INTO sessions (id, token, user_id, organization_id, expires_at)
      VALUES ($1, $2, $3, $4, now() + interval '1 day')`,
-    [sessionId, `tok-${sessionId}`, user.rows[0].id, ORG],
+    [sessionId, `tok-${sessionId}`, userId, ORG],
   );
-  await asUser(OWNER_USER, (client, ctx) => deleteStaff(client, ctx, created.id));
-  const gone = await getPool().query(`SELECT 1 FROM staff WHERE id = $1`, [created.id]);
-  assert.equal(gone.rowCount, 0);
-  const still = await getPool().query(`SELECT 1 FROM users WHERE id = $1`, [user.rows[0].id]);
-  assert.equal(still.rowCount, 0);
-  const sess = await getPool().query(`SELECT 1 FROM sessions WHERE id = $1`, [sessionId]);
-  assert.equal(sess.rowCount, 0);
+  const past = await addAppointment(id, '-3 days');
+
+  assert.deepEqual(await asUser(OWNER_USER, (client, ctx) => archiveStaff(client, ctx, id, [])), { archived: true });
+
+  const detail = await asUser(OWNER_USER, (client, ctx) => getStaff(client, ctx, id));
+  assert.equal(detail?.isActive, false);
+  assert.equal(detail?.email, 'hana@test.rs');
+  assert.equal((await getPool().query('SELECT 1 FROM appointments WHERE id = $1', [past])).rowCount, 1);
+  assert.equal((await getPool().query('SELECT 1 FROM sessions WHERE id = $1', [sessionId])).rowCount, 0);
+  const denied = () => withTenant(ORG, (client) => loginDeniedReason(client, { organizationId: ORG, userId }));
+  assert.match((await denied()) ?? '', /deaktiviran/);
+  const team = await withTenant(ORG, (client) => loadSiteStaff(client, ORG));
+  assert.ok(!team.some((s) => s.id === id));
+
+  await asUser(OWNER_USER, (client, ctx) => restoreStaff(client, ctx, id));
+  assert.equal(await denied(), null);
+  const audit = await getPool().query<{ action: string }>(`SELECT action FROM audit_log WHERE object_id = $1 AND organization_id = $2`, [id, ORG]);
+  assert.ok(audit.rows.some((r) => r.action === 'staff.archive'));
+  assert.ok(audit.rows.some((r) => r.action === 'staff.restore'));
 });
 
-test('deaktivacija ostavlja profil, gasi prijavu', async () => {
-  const created = await asUser(OWNER_USER, (client, ctx) =>
-    createStaff(client, ctx, {
-      name: 'Hana',
-      title: null,
-      bio: null,
-      sortOrder: 0,
-      locationIds: [LOC_A],
-      services: [],
-    }),
-  );
-  await asUser(OWNER_USER, (client, ctx) =>
-    createStaffLogin(client, ctx, { staffId: created.id, email: 'hana@test.rs', password: 'lozinka-8-znakova' }),
-  );
-  const user = await getPool().query<{ id: string }>(`SELECT id FROM users WHERE email = 'hana@test.rs'`);
-  const sessionId = testId();
+test('predstojeći termini traže potvrdu baš za njih i ostaju zakazani', async () => {
+  const id = await newStaff('Goran', [LOC_A]);
+  const first = await addAppointment(id, '2 days');
+  const asked = await asUser(OWNER_USER, (client, ctx) => archiveStaff(client, ctx, id, []));
+  assert.ok(!asked.archived);
+  assert.deepEqual(asked.upcoming.map((a) => [a.id, a.clientName, a.locationName]), [[first, 'Gost', 'A']]);
+
+  // Termin stigao posle upozorenja: stara potvrda ne važi
+  const second = await addAppointment(id, '3 days');
+  const again = await asUser(OWNER_USER, (client, ctx) => archiveStaff(client, ctx, id, [first]));
+  assert.ok(!again.archived);
+  assert.equal((await asUser(OWNER_USER, (client, ctx) => getStaff(client, ctx, id)))?.isActive, true);
+
+  const done = await asUser(OWNER_USER, (client, ctx) => archiveStaff(client, ctx, id, [first, second]));
+  assert.ok(done.archived);
+  const kept = await getPool().query(`SELECT 1 FROM appointments WHERE staff_id = $1 AND status = 'confirmed'`, [id]);
+  assert.equal(kept.rowCount, 2);
+  const list = await asUser(OWNER_USER, (client, ctx) => listStaff(client, ctx));
+  assert.equal(list.find((s) => s.id === id)?.upcoming, 2);
+});
+
+test('zaposleni nema staff.manage: ne može da arhivira ni da vrati', async () => {
+  const id = await newStaff('Iva', [LOC_A]);
+  await assert.rejects(asUser(ANA_USER, (client, ctx) => archiveStaff(client, ctx, id, [])), PanelError);
+  await assert.rejects(asUser(ANA_USER, (client, ctx) => restoreStaff(client, ctx, id)), PanelError);
+});
+
+test('izmena profila ne skida radnika sa arhiviranog objekta ni smene na njemu', async () => {
+  const id = await newStaff('Jova', [LOC_A, LOC_B]);
+  const onlyB = await newStaff('Kaća', [LOC_B]);
+  const tpl = testId();
   await getPool().query(
-    `INSERT INTO sessions (id, token, user_id, organization_id, expires_at)
-     VALUES ($1, $2, $3, $4, now() + interval '1 day')`,
-    [sessionId, `tok-${sessionId}`, user.rows[0].id, ORG],
+    `INSERT INTO shift_templates (id, location_id, name, starts_at, ends_at) VALUES ($1, $2, 'Jutro', '08:00', '14:00')`,
+    [tpl, LOC_B],
   );
-  await asUser(OWNER_USER, (client, ctx) =>
-    updateStaff(client, ctx, {
-      staffId: created.id,
-      name: 'Hana',
-      title: null,
-      bio: null,
-      isActive: false,
-      sortOrder: 0,
-      locationIds: [LOC_A],
-      services: [],
-    }),
-  );
-  const profile = await getPool().query<{ is_active: boolean }>(`SELECT is_active FROM staff WHERE id = $1`, [
-    created.id,
-  ]);
-  assert.equal(profile.rows[0].is_active, false);
-  const still = await getPool().query(`SELECT 1 FROM users WHERE id = $1`, [user.rows[0].id]);
-  assert.equal(still.rowCount, 1);
-  const sess = await getPool().query(`SELECT 1 FROM sessions WHERE id = $1`, [sessionId]);
-  assert.equal(sess.rowCount, 0);
-  const denied = await withTenant(ORG, (client) =>
-    loginDeniedReason(client, { organizationId: ORG, userId: user.rows[0].id }),
-  );
-  assert.match(denied ?? '', /deaktiviran/);
-});
-
-test('ne briše zaposlenog sa budućim terminom', async () => {
-  const created = await asUser(OWNER_USER, (client, ctx) =>
-    createStaff(client, ctx, {
-      name: 'Goran',
-      title: null,
-      bio: null,
-      sortOrder: 0,
-      locationIds: [LOC_A],
-      services: [],
-    }),
-  );
-  await getPool().query(`
-    INSERT INTO appointments (
-      organization_id, location_id, staff_id, service_id, guest_name, guest_phone,
-      starts_at, ends_at, service_name_snapshot, price_snapshot, duration_snapshot_min, status
-    ) VALUES (
-      '${ORG}', '${LOC_A}', '${created.id}', '${SERVICE}', 'Gost', '060',
-      now() + interval '2 days', now() + interval '2 days 30 min', 'Šišanje', 1000, 30, 'confirmed'
+  await getPool().query(`INSERT INTO weekly_schedule (staff_id, location_id, weekday, shift_template_id) VALUES ($1, $2, 0, $3)`, [id, LOC_B, tpl]);
+  await getPool().query('UPDATE locations SET is_active = false WHERE id = $1', [LOC_B]);
+  try {
+    await asUser(OWNER_USER, (client, ctx) =>
+      updateStaff(client, ctx, { staffId: id, name: 'Jova', title: null, bio: null, sortOrder: 0, locationIds: [LOC_A], services: [] }),
     );
-  `);
-  await assert.rejects(asUser(OWNER_USER, (client, ctx) => deleteStaff(client, ctx, created.id)), /zakazan/);
+    const detail = await asUser(OWNER_USER, (client, ctx) => getStaff(client, ctx, id));
+    assert.deepEqual(detail?.locationIds.sort(), [LOC_A, LOC_B].sort());
+    assert.equal((await getPool().query('SELECT 1 FROM weekly_schedule WHERE staff_id = $1', [id])).rowCount, 1);
+    // Ko radi samo na arhiviranom objektu nije u timu na sajtu
+    const team = await withTenant(ORG, (client) => loadSiteStaff(client, ORG));
+    assert.ok(team.some((s) => s.id === id));
+    assert.ok(!team.some((s) => s.id === onlyB));
+    const list = await asUser(OWNER_USER, (client, ctx) => listStaff(client, ctx));
+    assert.equal(list.find((s) => s.id === onlyB)?.hasActiveLocation, false);
+    assert.equal(list.find((s) => s.id === id)?.hasActiveLocation, true);
+  } finally {
+    await getPool().query('UPDATE locations SET is_active = true WHERE id = $1', [LOC_B]);
+  }
 });

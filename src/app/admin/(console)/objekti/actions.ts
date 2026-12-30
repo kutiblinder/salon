@@ -1,9 +1,8 @@
 'use server';
 
 import { refresh } from 'next/cache';
-import { redirect } from 'next/navigation';
 import { runAdminAction, type ActionResult } from '@/lib/admin/context';
-import { createLocation, deleteLocation, updateLocation } from '@/lib/admin/locations';
+import { archiveLocation, createLocation, restoreLocation, updateLocation } from '@/lib/admin/locations';
 import {
   parseHoursForm,
   parseLocationName,
@@ -69,21 +68,27 @@ export async function updateLocationAction(_prev: FormState, formData: FormData)
   const parsed = parseLocationForm(formData);
   if ('error' in parsed) return { ok: false, error: parsed.error };
   const result = await runAdminAction((client, ctx) =>
-    updateLocation(client, ctx, {
-      locationId,
-      ...parsed,
-      isActive: formData.get('isActive') === 'on',
-    }),
+    updateLocation(client, ctx, { locationId, ...parsed }),
   );
   if (result.ok) refresh();
   if (!result.ok) return result;
   return { ok: true, data: { message: 'Objekat je sačuvan.' } };
 }
 
-export async function deleteLocationAction(_prev: FormState, formData: FormData): Promise<FormState> {
+export async function archiveLocationAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const locationId = String(formData.get('locationId') ?? '');
   if (!isId(locationId)) return { ok: false, error: 'Objekat ne postoji.' };
-  const result = await runAdminAction((client, ctx) => deleteLocation(client, ctx, locationId));
+  const result = await runAdminAction((client, ctx) => archiveLocation(client, ctx, locationId));
   if (!result.ok) return result;
-  redirect('/admin/objekti');
+  refresh();
+  return { ok: true, data: { message: 'Objekat je u arhivi.' } };
+}
+
+export async function restoreLocationAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const locationId = String(formData.get('locationId') ?? '');
+  if (!isId(locationId)) return { ok: false, error: 'Objekat ne postoji.' };
+  const result = await runAdminAction((client, ctx) => restoreLocation(client, ctx, locationId));
+  if (!result.ok) return result;
+  refresh();
+  return { ok: true, data: { message: 'Objekat je vraćen iz arhive. Proverite cene i smene.' } };
 }

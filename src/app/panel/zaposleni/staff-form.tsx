@@ -67,12 +67,6 @@ export function StaffForm({
         Redosled
         <input name="sortOrder" type="number" min={0} defaultValue={staff?.sortOrder ?? 0} className={inputClass} />
       </label>
-      {staff && (
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" name="isActive" defaultChecked={staff.isActive} className="size-4" />
-          Aktivan (vidi se na sajtu, prima termine i može da se prijavi)
-        </label>
-      )}
 
       <fieldset>
         <legend className="text-sm font-medium">Objekti</legend>

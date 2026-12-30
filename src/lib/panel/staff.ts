@@ -2,11 +2,20 @@ import { randomBytes } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import type { PoolClient } from 'pg';
 import { writeAudit } from '../audit';
-import { dropUserSessions, removeStaffLogin, resetUnverifiedAccount } from '../staff-account';
+import { localDateOf } from '../availability/time';
+import { formatTime } from './format';
+import { dropUserSessions, resetUnverifiedAccount } from '../staff-account';
 import { PanelError } from './core';
 import { isUuid } from './schedule';
 import type { Permission } from '../auth/permissions';
-import type { CreateLoginResult, OrgService, StaffDetail, StaffListItem, StaffServiceAssignment } from './staff-types';
+import type {
+  CreateLoginResult,
+  OrgService,
+  StaffDetail,
+  StaffListItem,
+  StaffServiceAssignment,
+  UpcomingAppointment,
+} from './staff-types';
 
 export type { CreateLoginResult, OrgService, StaffDetail, StaffListItem, StaffServiceAssignment } from './staff-types';
 
@@ -145,10 +154,15 @@ export async function listStaff(client: PoolClient, ctx: StaffAccess): Promise<S
     is_active: boolean;
     location_names: string[] | null;
     email: string | null;
+    upcoming: number;
+    has_active_location: boolean;
   }>(
     `SELECT s.id, s.display_name AS name, s.title, s.is_active,
             array_remove(array_agg(l.name ORDER BY l.sort_order, l.name), NULL) AS location_names,
-            u.email::text AS email
+            u.email::text AS email,
+            (SELECT count(*)::int FROM appointments a
+              WHERE a.staff_id = s.id AND a.status IN ('pending', 'confirmed') AND a.ends_at > now()) AS upcoming,
+            coalesce(bool_or(l.is_active), false) AS has_active_location
        FROM staff s
        LEFT JOIN staff_locations sl ON sl.staff_id = s.id
        LEFT JOIN locations l ON l.id = sl.location_id AND l.organization_id = s.organization_id
@@ -165,6 +179,8 @@ export async function listStaff(client: PoolClient, ctx: StaffAccess): Promise<S
     isActive: r.is_active,
     locationNames: r.location_names ?? [],
     email: r.email,
+    upcoming: r.upcoming,
+    hasActiveLocation: r.has_active_location,
   }));
 }
 
@@ -209,19 +225,21 @@ export async function getStaff(client: PoolClient, ctx: StaffAccess, staffId: st
   };
 }
 
-async function replaceLocations(client: PoolClient, staffId: string, locationIds: string[]) {
-  await client.query(`DELETE FROM staff_locations WHERE staff_id = $1 AND NOT (location_id = ANY($2::bigint[]))`, [
-    staffId,
-    locationIds,
-  ]);
+/**
+ * Skida samo objekte koje forma prikazuje (selectable). Arhivirani objekat nije u formi: veza i
+ * smene na njemu ostaju, da bi se vratile zajedno sa objektom.
+ */
+async function replaceLocations(client: PoolClient, staffId: string, locationIds: string[], selectable: string[]) {
+  const removed = selectable.filter((id) => !locationIds.includes(id));
+  await client.query(`DELETE FROM staff_locations WHERE staff_id = $1 AND location_id = ANY($2::bigint[])`, [staffId, removed]);
   await client.query(
-    `DELETE FROM weekly_schedule WHERE staff_id = $1 AND NOT (location_id = ANY($2::bigint[]))`,
-    [staffId, locationIds],
+    `DELETE FROM weekly_schedule WHERE staff_id = $1 AND location_id = ANY($2::bigint[])`,
+    [staffId, removed],
   );
   await client.query(
     `DELETE FROM schedule_exceptions
-      WHERE staff_id = $1 AND location_id IS NOT NULL AND NOT (location_id = ANY($2::bigint[]))`,
-    [staffId, locationIds],
+      WHERE staff_id = $1 AND location_id = ANY($2::bigint[])`,
+    [staffId, removed],
   );
   for (const locationId of locationIds) {
     await client.query(
@@ -279,7 +297,7 @@ export async function createStaff(
     [ctx.organizationId, input.name, input.title, input.bio, input.sortOrder],
   );
   const id = ins.rows[0].id;
-  await replaceLocations(client, id, input.locationIds);
+  await replaceLocations(client, id, input.locationIds, []);
   await replaceServices(client, id, input.services);
   await writeAudit(client, {
     organizationId: ctx.organizationId,
@@ -300,7 +318,6 @@ export async function updateStaff(
     name: string;
     title: string | null;
     bio: string | null;
-    isActive: boolean;
     sortOrder: number;
     locationIds: string[];
     services: StaffServiceAssignment[];
@@ -312,13 +329,13 @@ export async function updateStaff(
   assertOrgLocations(ctx, input.locationIds);
   await assertOrgServices(client, ctx.organizationId, input.services.map((s) => s.serviceId));
 
-  const prev = await client.query<{ display_name: string; is_active: boolean; user_id: string | null }>(
-    `SELECT display_name, is_active, user_id FROM staff WHERE id = $1`,
+  const prev = await client.query<{ display_name: string; user_id: string | null }>(
+    `SELECT display_name, user_id FROM staff WHERE id = $1`,
     [input.staffId],
   );
   await client.query(
-    `UPDATE staff SET display_name = $2, title = $3, bio = $4, is_active = $5, sort_order = $6 WHERE id = $1`,
-    [input.staffId, input.name, input.title, input.bio, input.isActive, input.sortOrder],
+    `UPDATE staff SET display_name = $2, title = $3, bio = $4, sort_order = $5 WHERE id = $1`,
+    [input.staffId, input.name, input.title, input.bio, input.sortOrder],
   );
   if (prev.rows[0]?.user_id) {
     await client.query(`UPDATE users SET full_name = $2 WHERE id = $1 AND organization_id = $3`, [
@@ -327,10 +344,7 @@ export async function updateStaff(
       ctx.organizationId,
     ]);
   }
-  if (!input.isActive && prev.rows[0]?.is_active && prev.rows[0].user_id) {
-    await dropUserSessions(client, prev.rows[0].user_id);
-  }
-  await replaceLocations(client, input.staffId, input.locationIds);
+  await replaceLocations(client, input.staffId, input.locationIds, ctx.locations.map((l) => l.id));
   await replaceServices(client, input.staffId, input.services);
   await writeAudit(client, {
     organizationId: ctx.organizationId,
@@ -341,7 +355,6 @@ export async function updateStaff(
     oldValue: prev.rows[0],
     newValue: {
       name: input.name,
-      isActive: input.isActive,
       locationIds: input.locationIds,
       serviceIds: input.services.map((s) => s.serviceId),
     },
@@ -377,8 +390,17 @@ export async function createStaffLogin(
   const password = input.password && input.password.length >= 8 ? input.password : null;
 
   if (userId) {
-    const taken = await client.query(`SELECT 1 FROM staff WHERE user_id = $1`, [userId]);
-    if ((taken.rowCount ?? 0) > 0) throw new PanelError('Taj nalog je već vezan za drugog zaposlenog.');
+    const taken = await client.query<{ is_active: boolean; display_name: string }>(
+      `SELECT is_active, display_name FROM staff WHERE user_id = $1`,
+      [userId],
+    );
+    if (taken.rows[0]) {
+      throw new PanelError(
+        taken.rows[0].is_active
+          ? 'Taj nalog je već vezan za drugog zaposlenog.'
+          : `Taj nalog je već vezan za zaposlenog u arhivi (${taken.rows[0].display_name}). Vratite ga iz arhive.`,
+      );
+    }
     generated = await resetUnverifiedAccount(client, ctx.organizationId, userId, password);
   } else {
     generated = password ?? randomBytes(12).toString('base64url');
@@ -430,45 +452,94 @@ export async function createStaffLogin(
   return generated ? { kind: isNew ? 'created' : 'reset', email: input.email, password: generated } : { kind: 'linked', email: input.email };
 }
 
-export async function deleteStaff(client: PoolClient, ctx: StaffAccess, staffId: string): Promise<void> {
-  await loadOwnedStaff(client, ctx.organizationId, staffId);
-  const loc = await client.query<{ location_id: string }>(
-    `SELECT location_id FROM staff_locations WHERE staff_id = $1`,
-    [staffId],
+/** Predstojeci aktivni termini radnika, najblizi prvi. */
+export async function loadUpcomingForStaff(client: PoolClient, organizationId: string, staffId: string): Promise<UpcomingAppointment[]> {
+  const res = await client.query<{
+    id: string;
+    starts_at: Date;
+    timezone: string;
+    client_name: string;
+    service: string;
+    location_id: string;
+    location_name: string;
+    location_active: boolean;
+  }>(
+    `SELECT a.id, a.starts_at, l.timezone, coalesce(u.full_name, a.guest_name) AS client_name,
+            a.service_name_snapshot AS service, l.id AS location_id, l.name AS location_name, l.is_active AS location_active
+       FROM appointments a
+       JOIN locations l ON l.id = a.location_id
+       LEFT JOIN users u ON u.id = a.client_user_id
+      WHERE a.staff_id = $1 AND a.organization_id = $2 AND a.status IN ('pending', 'confirmed') AND a.ends_at > now()
+      ORDER BY a.starts_at`,
+    [staffId, organizationId],
   );
-  requireManage(
-    ctx,
-    loc.rows.map((r) => r.location_id),
-  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    date: localDateOf(r.starts_at.getTime(), r.timezone),
+    time: formatTime(r.starts_at, r.timezone),
+    clientName: r.client_name,
+    serviceName: r.service,
+    locationId: r.location_id,
+    locationName: r.location_name,
+    locationActive: r.location_active,
+  }));
+}
 
-  const future = await client.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM appointments
-      WHERE staff_id = $1 AND organization_id = $2
-        AND status IN ('pending', 'confirmed') AND starts_at > now()`,
+async function requireManageStaff(client: PoolClient, ctx: StaffAccess, staffId: string) {
+  // FOR UPDATE: termin koji se upravo zakazuje kod ovog radnika mora prvo da se zavrsi
+  const res = await client.query<{ display_name: string; user_id: string | null; is_active: boolean }>(
+    `SELECT display_name, user_id, is_active FROM staff WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
     [staffId, ctx.organizationId],
   );
-  if (future.rows[0].n > 0) {
-    throw new PanelError('Zaposleni ima zakazane termine. Otkažite ih pa obrišite profil.');
-  }
+  if (!res.rows[0]) throw new PanelError('Zaposleni ne postoji.');
+  const loc = await client.query<{ location_id: string }>(`SELECT location_id FROM staff_locations WHERE staff_id = $1`, [staffId]);
+  requireManage(ctx, loc.rows.map((r) => r.location_id));
+  return res.rows[0];
+}
 
-  const prev = await client.query<{ display_name: string; user_id: string | null }>(
-    `SELECT display_name, user_id FROM staff WHERE id = $1 AND organization_id = $2`,
-    [staffId, ctx.organizationId],
-  );
-  await client.query(`DELETE FROM appointments WHERE staff_id = $1 AND organization_id = $2`, [
-    staffId,
-    ctx.organizationId,
-  ]);
-  await client.query(`DELETE FROM staff WHERE id = $1 AND organization_id = $2`, [staffId, ctx.organizationId]);
-  if (prev.rows[0]?.user_id) {
-    await removeStaffLogin(client, ctx.organizationId, prev.rows[0].user_id);
-  }
+export type ArchiveStaffResult = { archived: true } | { archived: false; upcoming: UpcomingAppointment[] };
+
+/**
+ * Arhiviranje umesto brisanja: radnik se ne vidi na sajtu, ne prima termine i ne moze da se prijavi,
+ * a termini, raspored i nalog ostaju. Ako ima predstojece termine, korisnik mora da potvrdi bas njih
+ * (acknowledged); prijava tako moze odmah da se ugasi i kad klijenti jos nisu pozvani.
+ */
+export async function archiveStaff(
+  client: PoolClient,
+  ctx: StaffAccess,
+  staffId: string,
+  acknowledged: string[],
+): Promise<ArchiveStaffResult> {
+  const staff = await requireManageStaff(client, ctx, staffId);
+  if (!staff.is_active) return { archived: true };
+  const upcoming = await loadUpcomingForStaff(client, ctx.organizationId, staffId);
+  if (upcoming.some((a) => !acknowledged.includes(a.id))) return { archived: false, upcoming };
+
+  await client.query(`UPDATE staff SET is_active = false WHERE id = $1`, [staffId]);
+  if (staff.user_id) await dropUserSessions(client, staff.user_id);
   await writeAudit(client, {
     organizationId: ctx.organizationId,
     userId: ctx.actor.userId,
-    action: 'staff.delete',
+    action: 'staff.archive',
     objectType: 'staff',
     objectId: staffId,
-    oldValue: { name: prev.rows[0]?.display_name },
+    oldValue: { name: staff.display_name },
+    newValue: { upcomingAppointments: upcoming.length },
+  });
+  return { archived: true };
+}
+
+/** Vraca radnika sa ranijim objektima, uslugama, smenama i nalogom. */
+export async function restoreStaff(client: PoolClient, ctx: StaffAccess, staffId: string): Promise<void> {
+  const staff = await requireManageStaff(client, ctx, staffId);
+  if (staff.is_active) return;
+  await client.query(`UPDATE staff SET is_active = true WHERE id = $1`, [staffId]);
+  await writeAudit(client, {
+    organizationId: ctx.organizationId,
+    userId: ctx.actor.userId,
+    action: 'staff.restore',
+    objectType: 'staff',
+    objectId: staffId,
+    newValue: { name: staff.display_name },
   });
 }
