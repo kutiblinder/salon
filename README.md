@@ -128,6 +128,8 @@ Zakazivanje gosta i link za otkazivanje: vidi [`docs/zakazivanje.md`](docs/zakaz
 | `npm run db:seed` | ubaci probne podatke (`db/seed/dev_seed.sql`) |
 | `npm run jobs:expire-pending` | otkaži stare `pending` gost-termine kojima je istekao rok (u produkciji cron) |
 | `npm run jobs:emails` | podsetnici za sutra, slanje poruka iz reda, brisanje starih (u produkciji cron) |
+| `npm run backup` | rezervna kopija baze, slika, `.env` i Claude podataka u `E:\salon-backup` |
+| `npm run restore` | vrati kopiju, vidi [`docs/rezervna-kopija.md`](docs/rezervna-kopija.md) |
 | `npm run user:create '--' ...` | napravi nalog admina platforme, vlasnika, menadžera ili zaposlenog |
 | `docker compose stop` | zaustavi bazu (podaci ostaju) |
 | `docker compose down -v` | obriši bazu i podatke (čist početak), posle toga ponovo `up -d` i `db:migrate` |

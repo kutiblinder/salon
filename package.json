@@ -17,7 +17,9 @@
     "hosts:dev": "node --import tsx scripts/dev-hosts.ts",
     "jobs:expire-pending": "node --env-file=.env --import tsx scripts/expire-pending.ts",
     "jobs:emails": "node --env-file=.env --import tsx scripts/send-emails.ts",
-    "user:create": "node --env-file=.env --import tsx scripts/create-user.ts"
+    "user:create": "node --env-file=.env --import tsx scripts/create-user.ts",
+    "backup": "node --env-file=.env --import tsx scripts/backup.ts",
+    "restore": "node --import tsx scripts/restore.ts"
   },
   "dependencies": {
     "@better-auth/kysely-adapter": "^1.7.32",

@@ -109,7 +109,7 @@ Pazi na kontrast boje teksta na primarnoj boji salona.
 ## Trenutno stanje (azurirati posle svakog vecog koraka)
 
 Gotovo i **provereno** na pravoj bazi (Postgres 16 u Dockeru, Next 16.5, `package-lock.json` u repou).
-`npm test`: 162 jedinicna testa; `npm run test:db`: 97 integracionih testova; typecheck i `next build` prolaze;
+`npm test`: 167 jedinicnih testova; `npm run test:db`: 97 integracionih testova; typecheck i `next build` prolaze;
 migracije (001-009) prolaze na praznoj bazi.
 ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
 - `src/lib/availability/`: `time.ts` (zone, DST, datumi), `schedule.ts` (`resolveShift`),
@@ -181,6 +181,8 @@ ID-evi su `bigint` identity (u pgAdmin-u 1, 2, 3), ne UUID.
   (karton po telefonu, beleske), upozorenje kad odsustvo ili smena ne odgovara zakazanom terminu.
   **Termin se premesta samo uz pristanak klijenta** (salon ga pita, npr. telefonom, narocito za drugog
   radnika): upozorenje u aplikaciji + obavezna potvrda na backendu + trag u `appointment_moves`.
+- **Lokalna rezervna kopija** (`docs/rezervna-kopija.md`): `npm run backup` / `npm run restore`, folder
+  `E:\salon-backup` (baza, slike, `.env`, Claude memorija i razgovori). Kod se cuva na GitHub-u, ne u kopiji.
 
 Poznate odluke i ogranicenja algoritma:
 - `appointments.ends_at` = pocetak + trajanje + buffer; sama usluga mora da stane u smenu, buffer ne mora.

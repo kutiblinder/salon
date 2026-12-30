@@ -1,5 +1,7 @@
 # Kako nastaviti rad (ručno ili sa Claude Code-om)
 
+Posle nove instalacije Windowsa prvo vrati podatke: [`rezervna-kopija.md`](rezervna-kopija.md).
+
 ## Ručno, iz ovog repozitorijuma
 
 Prati odeljak "Pokretanje projekta" u `README.md` (instalacija, `npm install`, baza, migracije, `npm run dev`).
