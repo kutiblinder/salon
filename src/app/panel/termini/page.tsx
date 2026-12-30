@@ -1,31 +1,31 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { availableActions } from '@/lib/appointments/status';
-import { addDays, localDateOf, parseDate } from '@/lib/availability/time';
+import { addDays, localDateOf } from '@/lib/availability/time';
+import { loadStaffDays, scheduleWarning } from '@/lib/panel/calendar';
+import { isMovable } from '@/lib/panel/move';
+import { AGREED_VIA_LABELS } from '@/lib/panel/move-types';
+import { isDate } from '@/lib/panel/schedule';
 import { panelQuery, requirePanel } from '@/lib/panel/context';
 import {
   loadDayAppointments,
   loadLocationServices,
   loadLocationStaff,
   type DayAppointment,
+  type LocationStaff,
 } from '@/lib/panel/appointments';
-import { STATUS_LABELS, STATUS_STYLES, formatDayLabel, formatPrice, formatTime } from '@/lib/panel/format';
+import { STATUS_LABELS, STATUS_STYLES, formatDayLabel, formatLocalDateTime, formatPrice, formatTime } from '@/lib/panel/format';
+import { DayCalendar } from './day-calendar';
+import { MoveForm } from './move-form';
 import { NewAppointmentForm } from './new-appointment-form';
 import { StatusActions } from './status-actions';
 
 export const metadata = { title: 'Termini' };
 
-function validDate(value: string | undefined): string | null {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [y, m, d] = parseDate(value);
-  const check = new Date(Date.UTC(y, m - 1, d));
-  return check.getUTCMonth() === m - 1 && check.getUTCDate() === d ? value : null;
-}
-
 export default async function AppointmentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ lokacija?: string; datum?: string; radnik?: string }>;
+  searchParams: Promise<{ lokacija?: string; datum?: string; radnik?: string; prikaz?: string; termin?: string }>;
 }) {
   const ctx = await requirePanel();
   const params = await searchParams;
@@ -36,13 +36,17 @@ export default async function AppointmentsPage({
 
   const nowMs = Date.now();
   const today = localDateOf(nowMs, location.timezone);
-  const date = validDate(params.datum) ?? today;
+  const date = isDate(params.datum) ? params.datum : today;
 
-  const { appointments, staff, services } = await panelQuery(ctx, async (client) => ({
-    appointments: await loadDayAppointments(client, ctx, location, date),
-    staff: await loadLocationStaff(client, ctx.organizationId, location.id),
-    services: await loadLocationServices(client, ctx.organizationId, location.id),
-  }));
+  const { appointments, staff, services, days } = await panelQuery(ctx, async (client) => {
+    const staff = await loadLocationStaff(client, ctx.organizationId, location.id);
+    return {
+      appointments: await loadDayAppointments(client, ctx, location, date),
+      staff,
+      services: await loadLocationServices(client, ctx.organizationId, location.id),
+      days: await loadStaffDays(client, location, date, staff.map((s) => s.id)),
+    };
+  });
 
   const allowAnyStaff = ctx.canAll('appointments.manage', location.id);
   const bookableStaff = staff.filter((s) => ctx.can('appointments.manage', { locationId: location.id, staffId: s.id }));
@@ -56,12 +60,37 @@ export default async function AppointmentsPage({
   );
   if (orphan.length > 0) columns.push({ id: 'other', name: 'Ostali', items: orphan });
 
-  const href = (d: string) => {
+  const listView = params.prikaz === 'lista';
+  const href = (d: string, opts: { list?: boolean; appointmentId?: string } = {}) => {
     const q = new URLSearchParams({ lokacija: location.id, datum: d });
     if (staffFilter) q.set('radnik', staffFilter);
+    if (opts.list ?? listView) q.set('prikaz', 'lista');
+    if (opts.appointmentId) q.set('termin', opts.appointmentId);
     return `/panel/termini?${q}`;
   };
   const visibleAppointments = staffFilter ? appointments.filter((a) => a.staffId === staffFilter) : appointments;
+  const warnings = new Map(
+    visibleAppointments.flatMap((a) => {
+      const text = scheduleWarning(a, days.get(a.staffId), location.timezone, nowMs);
+      return text ? [[a.id, text] as const] : [];
+    }),
+  );
+  const cancelled = visibleAppointments.filter((a) => a.status === 'cancelled_by_client' || a.status === 'cancelled_by_salon').length;
+  const selected = visibleAppointments.find((a) => a.id === params.termin) ?? null;
+  const card = (a: DayAppointment) => (
+    <AppointmentCard
+      key={a.id}
+      appointment={a}
+      timezone={location.timezone}
+      nowMs={nowMs}
+      date={date}
+      today={today}
+      staff={bookableStaff}
+      warning={warnings.get(a.id) ?? null}
+      showStaffName={showStaffName || a.id === selected?.id}
+      highlighted={a.id === selected?.id}
+    />
+  );
   const active = visibleAppointments.filter((a) => a.status === 'pending' || a.status === 'confirmed').length;
 
   return (
@@ -97,13 +126,14 @@ export default async function AppointmentsPage({
               ))}
             </select>
           )}
+          {listView && <input type="hidden" name="prikaz" value="lista" />}
           <button type="submit" className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm font-medium">
             Prikaži
           </button>
         </form>
       </div>
 
-      <div className="mt-4 flex gap-2 text-sm">
+      <div className="mt-4 flex flex-wrap gap-2 text-sm">
         <Link href={href(addDays(date, -1))} className="rounded-md border border-neutral-300 bg-white px-3 py-2">
           ← Prethodni
         </Link>
@@ -113,13 +143,51 @@ export default async function AppointmentsPage({
         <Link href={href(addDays(date, 1))} className="rounded-md border border-neutral-300 bg-white px-3 py-2">
           Sledeći →
         </Link>
+        <Link href={href(date, { list: !listView })} className="rounded-md border border-neutral-300 bg-white px-3 py-2 font-medium">
+          {listView ? 'Prikaži kalendar' : 'Prikaži listu'}
+        </Link>
       </div>
 
       <p className="mt-4 text-sm text-neutral-600">
         {locations.length > 1 && `${location.name} · `}Aktivnih termina: {active}
+        {cancelled > 0 && ` · Otkazanih: ${cancelled}`}
       </p>
 
-      <div className="mt-4 grid gap-6 md:grid-cols-2">
+      {warnings.size > 0 && (
+        <div role="alert" className="mt-3 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+          <p className="font-semibold">Termini koji traže dogovor sa klijentom: {warnings.size}</p>
+          <p className="mt-1">Pozovite klijenta i pitajte da li želi drugo vreme ili drugog radnika, pa premestite termin.</p>
+          <ul className="mt-2 space-y-1">
+            {visibleAppointments
+              .filter((a) => warnings.has(a.id))
+              .map((a) => (
+                <li key={a.id}>
+                  <Link href={`${href(date, { appointmentId: a.id })}#termin-${a.id}`} className="font-medium underline">
+                    {formatTime(a.startsAt, location.timezone)} {a.clientName}, kod: {a.staffName}
+                  </Link>
+                  {' – '}
+                  {warnings.get(a.id)}
+                </li>
+              ))}
+          </ul>
+        </div>
+      )}
+
+      {!listView && selected && <ul className="mt-4">{card(selected)}</ul>}
+      {!listView && (
+        <DayCalendar
+          columns={columns}
+          days={days}
+          warnings={warnings}
+          date={date}
+          timezone={location.timezone}
+          nowMs={nowMs}
+          selectedId={selected?.id ?? null}
+          hrefFor={(id) => `${href(date, { appointmentId: id })}#termin-${id}`}
+        />
+      )}
+
+      {listView && <div className="mt-4 grid gap-6 md:grid-cols-2">
         {columns.map((col) => (
           <section key={col.id}>
             <h2 className="font-medium">{col.name}</h2>
@@ -129,22 +197,14 @@ export default async function AppointmentsPage({
               </p>
             ) : (
               <ul className="mt-2 space-y-3">
-                {col.items.map((a) => (
-                  <AppointmentCard
-                    key={a.id}
-                    appointment={a}
-                    timezone={location.timezone}
-                    nowMs={nowMs}
-                    showStaffName={showStaffName}
-                  />
-                ))}
+                {col.items.map(card)}
               </ul>
             )}
           </section>
         ))}
-      </div>
+      </div>}
 
-      <details className="mt-8 rounded-lg border border-neutral-200 bg-white p-4" open={appointments.length === 0}>
+      <details className="mt-8 rounded-lg border border-neutral-200 bg-white p-4" open={appointments.length === 0 && listView}>
         <summary className="cursor-pointer font-medium">Novi termin (telefonom ili lično)</summary>
         <p className="mt-1 text-sm text-neutral-600">Termin koji unese salon je odmah potvrđen.</p>
         <div className="mt-4">
@@ -167,15 +227,28 @@ function AppointmentCard({
   timezone,
   nowMs,
   showStaffName,
+  date,
+  today,
+  staff,
+  warning,
+  highlighted,
 }: {
   appointment: DayAppointment;
   timezone: string;
   nowMs: number;
   showStaffName: boolean;
+  date: string;
+  today: string;
+  staff: LocationStaff[];
+  warning: string | null;
+  highlighted: boolean;
 }) {
   const inactive = a.status !== 'pending' && a.status !== 'confirmed';
   return (
-    <li className={`rounded-lg border border-neutral-200 bg-white p-4 ${inactive ? 'opacity-70' : ''}`}>
+    <li
+      id={`termin-${a.id}`}
+      className={`scroll-mt-4 rounded-lg border bg-white p-4 ${highlighted ? 'border-neutral-900' : 'border-neutral-200'} ${inactive ? 'opacity-70' : ''}`}
+    >
       <div className="flex items-start justify-between gap-3">
         <p className="text-lg font-semibold tabular-nums">
           {formatTime(a.startsAt, timezone)}–{formatTime(a.endsAt, timezone)}
@@ -194,6 +267,23 @@ function AppointmentCard({
           {a.clientPhone}
         </a>
       )}
+      {a.clientPhone && (
+        <Link href={`/panel/klijenti/${a.id}`} className="ml-3 text-sm text-neutral-700 underline">
+          Karton klijenta
+        </Link>
+      )}
+      {warning && (
+        <p role="alert" className="mt-2 rounded-md border border-amber-400 bg-amber-50 p-2 text-sm text-amber-950">
+          <strong>{warning}.</strong> Pozovite klijenta i dogovorite drugo vreme ili drugog radnika.
+        </p>
+      )}
+      {a.lastMove && (
+        <p className="mt-2 text-sm text-neutral-600">
+          Premešteno. Ranije: {formatLocalDateTime(a.lastMove.oldStartsAt, timezone)}, kod: {a.lastMove.oldStaffName}. Klijent je pristao{' '}
+          {AGREED_VIA_LABELS[a.lastMove.agreedVia]}
+          {a.lastMove.movedBy ? ` (potvrdu uneo nalog: ${a.lastMove.movedBy}, ${formatLocalDateTime(a.lastMove.movedAt, timezone)})` : ''}.
+        </p>
+      )}
       {a.clientNote && <p className="mt-1 text-sm text-neutral-600">Napomena: {a.clientNote}</p>}
       {a.enteredBySalon && <p className="mt-1 text-xs text-neutral-500">Uneo salon</p>}
       {a.status === 'pending' && (
@@ -202,6 +292,24 @@ function AppointmentCard({
         </p>
       )}
       <StatusActions appointmentId={a.id} actions={availableActions(a.status, a.startsAt.getTime(), nowMs)} />
+      {isMovable(a.status, a.endsAt.getTime(), nowMs) && (
+        <details className="mt-3 border-t border-neutral-200 pt-3">
+          <summary className="cursor-pointer text-sm font-medium">Premesti termin</summary>
+          <MoveForm
+            key={`${a.staffId}-${a.startsAt.getTime()}`}
+            appointmentId={a.id}
+            staffId={a.staffId}
+            staffName={a.staffName}
+            startsAt={a.startsAt.toISOString()}
+            date={date}
+            today={today}
+            currentLabel={`${formatLocalDateTime(a.startsAt.toISOString(), timezone)}, kod: ${a.staffName}`}
+            clientName={a.clientName}
+            clientPhone={a.clientPhone}
+            staff={staff}
+          />
+        </details>
+      )}
     </li>
   );
 }

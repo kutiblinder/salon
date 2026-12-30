@@ -26,6 +26,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const items: NavItem[] = [];
   if (ctx.locationsFor('appointments.manage').length > 0) items.push({ href: '/panel/termini', label: 'Termini' });
   else items.push({ href: '/panel', label: 'Pregled' });
+  if (ctx.locationsFor('clients.view').length > 0) items.push({ href: '/panel/klijenti', label: 'Klijenti' });
   if (ctx.locationsFor('schedule.manage').length > 0) {
     items.push({ href: '/panel/smene', label: 'Smene' });
     items.push({ href: '/panel/odsustva', label: 'Odsustva' });

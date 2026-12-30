@@ -13,12 +13,14 @@ Panel je na domenu salona (`/panel`), samo za naloge tog salona koji imaju clans
   `PanelError` vraca poruku korisniku i ponistava transakciju.
 - Dozvola se proverava nad objektom **ucitanim iz baze** (`ctx.require(permission, {locationId, staffId})`),
   nikad nad ID-jem iz forme. Zaposleni sa `own_only` vidi i menja samo svoje termine.
-- Logika panela bez Next-a je u `src/lib/panel/` (`core.ts`, `appointments.ts`, `schedule.ts`,
-  `time-off.ts`, `staff.ts`; testovi: `*.dbtest.ts`).
+- Logika panela bez Next-a je u `src/lib/panel/` (`core.ts`, `appointments.ts`, `move.ts`,
+  `calendar.ts`, `clients.ts`, `schedule.ts`, `time-off.ts`, `staff.ts`; testovi: `*.dbtest.ts`).
 
 ## Termini (`/panel/termini`)
 
-- Dnevni prikaz po lokaciji, kolone po radniku (na telefonu jedna ispod druge).
+- **Kalendar** (podrazumevano): dan po satima, kolona po radniku, sa smenom, odsustvima i trenutnim
+  vremenom. Klik na termin otvara karticu (`?termin=<id>`). Otkazani termini su samo u listi.
+- **Lista** (`?prikaz=lista`): kartice po radniku, i otkazani termini.
   Zaposleni vidi samo svoje. Vlasnik/menadžer vidi kod koga je termin i može da filtrira
   po zaposlenom (`?radnik=`). Prijava zaposlenog/vlasnika ide na `/panel` → termini.
 - Prelazi statusa (`src/lib/appointments/status.ts`):
@@ -33,7 +35,31 @@ Panel je na domenu salona (`/panel`), samo za naloge tog salona koji imaju clans
     privatnosti salona treba da pokrije i ovaj slucaj;
   - zaposleni sa `own_only` zakazuje samo sebi; "bilo ko slobodan" trazi dozvolu nad celom lokacijom.
 - Telefon i email klijenta se prikazuju samo uz `clients.view`.
-- Za sada se klijentu ne salje obavestenje o terminu koji je uneo ili otkazao salon (korak 7).
+- Poruke klijentu i radnicima: `docs/poruke.md`.
+
+### Premestanje termina: klijent mora da pristane
+
+**Pravilo (odluka vlasnika):** salon ne sme da premesti termin dok klijenta ne pita, npr. telefonom,
+da li to zeli. Posebno kad se menja **radnik**: klijent je mozda dosao bas zbog njega.
+
+- Vazi za svaku promenu: drugi radnik, drugo vreme ili oba.
+- Aplikacija upozorava u formi „Premesti termin“: zuto upozorenje (kod promene radnika sa oba imena),
+  dugme za poziv klijentu, izbor kako je pristao (telefonom / licno / porukom) i obavezna kvacica
+  „Klijent je pristao na novi termin: ...“ sa tacnim radnikom i vremenom. Promena izbora brise kvacicu.
+- **Backend odbija** premestanje bez saglasnosti (`moveAppointment()`), i ako je termin promenjen
+  posle ucitavanja strane: saglasnost vazi samo za ono sto je klijentu receno.
+- Trag: `appointment_moves` (odakle, gde, kako je pristao, ko je uneo, kada), vidi se na kartici
+  termina; u audit logu `appointment.move`. Aplikacija ne moze da proveri da je poziv stvarno obavljen:
+  odgovornost je na nalogu koji je potvrdio.
+- Klijent sa emailom dobija poruku sa starim i novim terminom, radnici kojih se tice takodje.
+- Premesta se samo `confirmed` termin koji nije prosao. Vazi isti algoritam slobodnih termina
+  i `no_double_booking` u bazi. Cena ostaje dogovorena, trajanje je trajanje novog radnika. Isti objekat, ista usluga.
+- Zaposleni sa `own_only` menja vreme svog termina, ali ga ne moze prebaciti kolegi (to radi vlasnik/menadzer).
+
+### Upozorenje da termin ne moze da se odrzi
+
+Kalendar, vrh strane i kartica upozoravaju ako je predstojeci termin u vreme odsustva radnika, van
+njegove smene, ili radnik vise ne radi u objektu (`scheduleWarning()`). Salon zove klijenta, pa premesta ili otkazuje.
 
 ## Smene (`/panel/smene`)
 
@@ -48,6 +74,7 @@ Panel je na domenu salona (`/panel`), samo za naloge tog salona koji imaju clans
   Slobodan dan: `location_id` i sablon su NULL, vazi u svim objektima. Smena-izuzetak mora imati
   i lokaciju i sablon.
 - Promena rasporeda ne otkazuje postojece termine; novi termini se racunaju po novom rasporedu.
+  Termini koji ostanu van smene dobijaju upozorenje u kalendaru tog dana.
 
 ## Odsustva (`/panel/odsustva`)
 
@@ -58,7 +85,21 @@ Panel je na domenu salona (`/panel`), samo za naloge tog salona koji imaju clans
   Vazi na svim objektima tog radnika.
 - Zaposleni sa `own_only` vidi i menja samo svoja odsustva. Menadzer vezan za lokaciju: radnike
   koji rade na toj lokaciji (odsustvo i dalje vazi i na drugim objektima).
-- Unos ne otkazuje postojece termine.
+- Unos ne otkazuje postojece termine. Ako radnik u tom periodu ima termine, odsustvo se **ne cuva
+  odmah**: prikazu se termini i telefoni klijenata, a cuva se na „Sacuvaj ipak, pozvacu klijente“
+  (`createTimeOffChecked()`). Ako u medjuvremenu stigne nov termin, upozorenje se ponavlja.
+- Dok se ti termini ne premeste ili otkazu, upozorenje stoji uz odsustvo.
+
+## Klijenti (`/panel/klijenti`)
+
+- Dozvola `clients.view`. Zaposleni sa `own_only` vidi samo klijente koji su imali termin kod njega, i samo te termine.
+- **Karton = broj telefona**: gost i nalog sa istim brojem su jedan karton (i npr. majka i dete, tada
+  uz termin stoji ime). Promena broja znaci nov karton.
+- Istorija termina, broj dolazaka / nedolazaka / otkazivanja i **beleske** (`client_notes`), koje vidi samo salon:
+  svako ko sme da otvori taj karton. Brise ih autor ili nalog koji vidi sve klijente (vlasnik).
+- Licni podaci: karton se otvara preko ID-a termina, a pretraga ide POST-om, da telefon i ime ne ostanu u
+  adresi i logovima. Tekst beleske ne ide u audit log. Beleska o zdravlju (alergija) je osetljiv
+  podatak: upisuje se samo ono sto treba za uslugu, a klijent moze da trazi uvid i brisanje (`/privatnost`).
 
 ## Zaposleni (`/panel/zaposleni`)
 

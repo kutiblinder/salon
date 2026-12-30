@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { localDateOf, zonedTimeToUtcMs } from '@/lib/availability/time';
 import { panelQuery, requirePanel } from '@/lib/panel/context';
-import { loadManageableStaff, loadTimeOff } from '@/lib/panel/time-off';
+import { loadManageableStaff, loadTimeOff, loadTimeOffConflicts } from '@/lib/panel/time-off';
 import { TimeOffForm } from './time-off-form';
 
 export const metadata = { title: 'Odsustva' };
@@ -13,9 +13,19 @@ export default async function TimeOffPage() {
   const today = localDateOf(Date.now(), timezone);
   const fromMs = zonedTimeToUtcMs(today, '00:00', timezone);
 
-  const { staff, entries } = await panelQuery(ctx, async (client) => {
+  const { staff, entries, conflicts } = await panelQuery(ctx, async (client) => {
     const staff = await loadManageableStaff(client, ctx);
-    return { staff, entries: await loadTimeOff(client, ctx, staff, fromMs) };
+    const entries = await loadTimeOff(client, ctx, staff, fromMs);
+    const endMs = Math.max(fromMs, ...entries.map((e) => Date.parse(e.endsAt)));
+    const all = await loadTimeOffConflicts(client, ctx, entries.map((e) => e.staffId), { startMs: fromMs, endMs });
+    // Termini koji su i dalje zakazani u vreme odsustva, po odsustvu
+    const conflicts = Object.fromEntries(
+      entries.map((e) => [
+        e.id,
+        all.filter((c) => c.staffId === e.staffId && c.startsAt < e.endsAt && c.endsAt > e.startsAt),
+      ]),
+    );
+    return { staff, entries, conflicts };
   });
 
   return (
@@ -26,7 +36,7 @@ export default async function TimeOffPage() {
         {staff.length === 0 ? (
           <p className="text-sm text-neutral-600">Nema zaposlenih koje možete menjati.</p>
         ) : (
-          <TimeOffForm staff={staff} entries={entries} timezone={timezone} />
+          <TimeOffForm staff={staff} entries={entries} conflicts={conflicts} timezone={timezone} />
         )}
       </div>
     </main>
