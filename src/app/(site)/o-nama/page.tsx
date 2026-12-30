@@ -1,42 +1,65 @@
-import { headers } from 'next/headers';
+import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { withTenant } from '@/lib/db';
-import { resolveTenantByHost } from '@/lib/tenant';
-import { loadSiteContent, loadSiteStaff } from '@/lib/site/load';
+import { getSite } from '@/lib/site/data';
+import { loadSiteStaff } from '@/lib/site/load';
+import { clip } from '@/lib/site/seo';
+import { Photo } from '../_components/photo';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'O nama' };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await getSite();
+  if (!site) return {};
+  const body = site.content['about.body'];
+  return {
+    title: 'O nama',
+    description: body ? clip(body) : `Ko radi u salonu ${site.salon.name}.`,
+    alternates: { canonical: '/o-nama' },
+  };
+}
 
 export default async function AboutPage() {
-  const tenant = await resolveTenantByHost((await headers()).get('host'));
-  if (!tenant) notFound();
-  const { content, staff } = await withTenant(tenant.id, async (client) => ({
-    content: await loadSiteContent(client, tenant.id),
-    staff: await loadSiteStaff(client, tenant.id),
-  }));
-  const title = content['about.title'] || 'O nama';
+  const site = await getSite();
+  if (!site) notFound();
+  const { salon, content, gallery } = site;
+  const staff = await withTenant(salon.id, (client) => loadSiteStaff(client, salon.id));
   const body = content['about.body'];
+  const photo = gallery[0];
 
   return (
-    <main>
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      {body ? (
-        <p className="mt-4 whitespace-pre-line text-neutral-700">{body}</p>
-      ) : (
-        <p className="mt-4 text-neutral-600">Tekst o salonu još nije unešen.</p>
-      )}
+    <main className="site-page">
+      <div className={photo ? 'grid gap-8 md:grid-cols-[1.1fr_1fr] md:gap-14' : ''}>
+        <div>
+          <h1 className="site-title">{content['about.title'] || 'O nama'}</h1>
+          {body ? (
+            <p className="site-text mt-5 text-lg">{body}</p>
+          ) : (
+            <p className="site-muted mt-5">Tekst o salonu još nije unet.</p>
+          )}
+        </div>
+        {photo && (
+          <Photo item={photo} sizes="(min-width: 768px) 480px, 100vw" className="aspect-[4/3] w-full rounded-md object-cover" />
+        )}
+      </div>
       {staff.length > 0 && (
-        <section className="mt-10">
-          <h2 className="text-xl font-semibold">Tim</h2>
-          <ul className="mt-4 space-y-4">
+        <section className="mt-14">
+          <h2 className="site-heading">Tim</h2>
+          <ul className="mt-5 grid gap-x-10 sm:grid-cols-2">
             {staff.map((s) => (
-              <li key={s.id} className="rounded-lg border border-neutral-200 p-4">
-                <p className="font-medium">{s.name}</p>
-                {s.title && <p className="text-sm text-neutral-600">{s.title}</p>}
-                {s.bio && <p className="mt-2 text-sm text-neutral-700">{s.bio}</p>}
+              <li key={s.id} className="border-t border-(--site-line) py-5">
+                <h3 className="text-lg font-semibold">{s.name}</h3>
+                {s.title && <p className="site-muted">{s.title}</p>}
+                {s.bio && <p className="site-text mt-2">{s.bio}</p>}
               </li>
             ))}
           </ul>
+          <p className="mt-4">
+            <Link href="/zakazivanje" className="site-btn">
+              Zakaži termin
+            </Link>
+          </p>
         </section>
       )}
     </main>

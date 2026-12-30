@@ -52,7 +52,7 @@ export function ManageActions({
           type="button"
           disabled={busy}
           onClick={() => run('confirm')}
-          className="w-full rounded-lg bg-neutral-900 px-4 py-3 font-medium text-white disabled:opacity-50"
+          className="site-btn w-full"
         >
           Potvrdi termin
         </button>
@@ -62,7 +62,7 @@ export function ManageActions({
           type="button"
           disabled={busy}
           onClick={() => run('cancel')}
-          className="w-full rounded-lg border border-neutral-300 px-4 py-3 font-medium disabled:opacity-50"
+          className="site-btn-outline w-full disabled:opacity-50"
         >
           Otkaži termin
         </button>

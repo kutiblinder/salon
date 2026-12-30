@@ -3,8 +3,10 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
-const inputClass = 'mt-1 w-full rounded-lg border border-neutral-300 px-3 py-3 text-base';
-const buttonClass = 'w-full rounded-lg bg-neutral-900 px-4 py-3 font-medium text-white disabled:opacity-50';
+const inputClass = 'mt-1 w-full rounded-lg border border-neutral-400 bg-white px-3 py-3 text-base';
+// Na sajtu salona u boji salona, na platformi (bez te promenljive) crno
+const buttonClass =
+  'w-full rounded-lg bg-[var(--salon-primary,#171717)] px-4 py-3 font-medium text-[var(--salon-on-primary,#ffffff)] disabled:opacity-50';
 
 const ERRORS: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: 'Pogrešan email ili lozinka.',

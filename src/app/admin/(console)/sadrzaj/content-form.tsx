@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useMemo, useState } from 'react';
 import { CONTENT_FIELDS, fieldId, type SalonSettings } from '@/lib/admin/content-types';
+import { BUSINESS_TYPES } from '@/lib/site/business';
 import { parseHexColor, textOnPrimary, whiteTextContrast } from '@/lib/admin/theme';
 import { saveContentAction, type FormState } from './actions';
 
@@ -34,6 +35,17 @@ export function ContentForm({ salon, values }: { salon: SalonSettings; values: R
           <input name="name" defaultValue={salon.name} className={inputClass} maxLength={80} required />
         </label>
         <label className="block text-sm font-medium">
+          Vrsta salona
+          <select name="schemaType" defaultValue={salon.schemaType} className={inputClass}>
+            {BUSINESS_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block font-normal text-neutral-600">Po ovome Google zna čime se salon bavi.</span>
+        </label>
+        <label className="block text-sm font-medium">
           Status sajta
           <select name="status" defaultValue={salon.status} className={inputClass}>
             <option value="draft">Nacrt (nije javan)</option>
@@ -41,7 +53,7 @@ export function ContentForm({ salon, values }: { salon: SalonSettings; values: R
             <option value="inactive">Neaktivan (sajt ugašen)</option>
           </select>
           <p className="mt-1 text-sm font-normal text-neutral-600">
-            Nacrt: sajt se vidi, zakazivanje je ugašeno. Neaktivan: sajt je ugašen (nema prijave ni
+            Nacrt: sajt se vidi ko zna adresu, zakazivanje je ugašeno i Google ga ne prikazuje. Neaktivan: sajt je ugašen (nema prijave ni
             panela), dok ga ponovo ne objavite.
           </p>
         </label>

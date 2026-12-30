@@ -1,3 +1,5 @@
+import type { SiteSchemaType } from '../site/business';
+
 export type ContentFieldType = 'text' | 'textarea';
 
 export interface ContentField {
@@ -26,6 +28,22 @@ export const CONTENT_FIELDS: readonly ContentField[] = [
     type: 'textarea',
     maxLength: 1000,
   },
+  {
+    page: 'seo',
+    key: 'title',
+    label: 'Naslov za Google',
+    hint: 'Npr. „Frizer Zemun – Atelje Kosić“: šta radite, gde i kako se zovete. Prazno = naziv, vrsta salona i grad.',
+    type: 'text',
+    maxLength: 70,
+  },
+  {
+    page: 'seo',
+    key: 'description',
+    label: 'Opis za Google',
+    hint: 'Jedna ili dve rečenice ispod naslova u pretrazi. Prazno = podnaslov i uvodni tekst sa početne.',
+    type: 'textarea',
+    maxLength: 170,
+  },
 ];
 
 export function fieldId(field: Pick<ContentField, 'page' | 'key'>): string {
@@ -44,6 +62,8 @@ export interface SalonSettings {
   slug: string;
   status: PublishStatus;
   primaryColor: string | null;
+  schemaType: SiteSchemaType;
+  logoMediaId: string | null;
   /** Gost mora da potvrdi termin email linkom (rok 1 sat). */
   guestConfirmEmail: boolean;
 }

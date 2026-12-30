@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -11,8 +12,8 @@ function resolveKey(key: string): string {
     throw new Error('invalid storage key');
   }
   const normalized = key.replace(/\\/g, '/').replace(/^\/+/, '');
-  const full = path.resolve(storageRoot(), normalized);
-  const root = path.resolve(storageRoot());
+  const full = path.resolve(/* turbopackIgnore: true */ storageRoot(), normalized);
+  const root = path.resolve(/* turbopackIgnore: true */ storageRoot());
   if (full !== root && !full.startsWith(root + path.sep)) throw new Error('invalid storage key');
   return full;
 }
@@ -20,12 +21,20 @@ function resolveKey(key: string): string {
 export async function putObject(key: string, body: Buffer): Promise<void> {
   const full = resolveKey(key);
   await fs.mkdir(path.dirname(full), { recursive: true });
-  await fs.writeFile(full, body);
+  // Upis pa preimenovanje: citalac nikad ne vidi pola fajla
+  const temp = `${full}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(temp, body);
+    await fs.rename(temp, full);
+  } catch (error) {
+    await fs.rm(temp, { force: true });
+    throw error;
+  }
 }
 
 export async function getObject(key: string): Promise<Buffer | null> {
   try {
-    return await fs.readFile(resolveKey(key));
+    return await fs.readFile(/* turbopackIgnore: true */ resolveKey(key));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;

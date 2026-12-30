@@ -45,3 +45,12 @@ test('preklopljeni blokovi idu jedan pored drugog, ostali punom sirinom', () => 
   ]);
   assert.deepEqual(lanes.map((l) => [l.id, l.lane, l.lanes]), [['a', 0, 2], ['b', 1, 2], ['c', 0, 1], ['d', 0, 1]]);
 });
+
+test('scheduleWarning: objekat je zatvoren ili radi skraceno', () => {
+  const period = { id: '1', from: '2000-01-01', to: '2100-01-01', includeClosedDays: false, note: 'Božić' };
+  const closed = day({ shift: null, period: { ...period, hours: null } });
+  assert.match(scheduleWarning(item('10:00', '10:30'), closed, TZ, NOW)!, /zatvoren \(Božić\)/);
+  const short = day({ period: { ...period, hours: { start: '09:00', end: '12:00' } } });
+  assert.match(scheduleWarning(item('13:00', '13:30'), short, TZ, NOW)!, /posebnog radnog vremena/);
+  assert.equal(scheduleWarning(item('10:00', '10:30'), short, TZ, NOW), null);
+});

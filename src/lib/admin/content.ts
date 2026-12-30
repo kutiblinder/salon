@@ -12,6 +12,7 @@ import {
   type SalonSettings,
 } from './content-types';
 import { parseSlug } from './organizations-parse';
+import { parseBusinessType, type SiteSchemaType } from '../site/business';
 import { parseHexColor } from './theme';
 
 export type { ContentBundle, SalonSettings } from './content-types';
@@ -76,6 +77,7 @@ export async function saveContent(
     slug: string;
     status: PublishStatus;
     primaryColor: string | null;
+    schemaType: SiteSchemaType;
     guestConfirmEmail: boolean;
     values: Record<string, string>;
   },
@@ -94,7 +96,7 @@ export async function saveContent(
     await client.query(
       `UPDATE organizations
           SET name = $2, slug = $3, status = $4,
-              theme = jsonb_set(theme, '{primaryColor}', $5::jsonb, true),
+              theme = theme || jsonb_build_object('primaryColor', $5::text, 'schemaType', $7::text),
               guest_confirm_email = $6
         WHERE id = $1`,
       [
@@ -102,8 +104,9 @@ export async function saveContent(
         input.name,
         input.slug,
         input.status,
-        JSON.stringify(input.primaryColor),
+        input.primaryColor,
         input.guestConfirmEmail,
+        input.schemaType,
       ],
     );
   } catch (error) {
@@ -148,6 +151,7 @@ export async function saveContent(
     oldSalon.slug !== input.slug ||
     oldSalon.status !== input.status ||
     oldSalon.primaryColor !== input.primaryColor ||
+    oldSalon.schemaType !== input.schemaType ||
     oldSalon.guestConfirmEmail !== input.guestConfirmEmail;
   if (!salonChanged && Object.keys(changed).length === 0) return;
 
@@ -162,6 +166,7 @@ export async function saveContent(
       slug: oldSalon.slug,
       status: oldSalon.status,
       primaryColor: oldSalon.primaryColor,
+      schemaType: oldSalon.schemaType,
       guestConfirmEmail: oldSalon.guestConfirmEmail,
       fields: Object.fromEntries(Object.entries(changed).map(([k, v]) => [k, v.old])),
     },
@@ -170,6 +175,7 @@ export async function saveContent(
       slug: input.slug,
       status: input.status,
       primaryColor: input.primaryColor,
+      schemaType: input.schemaType,
       guestConfirmEmail: input.guestConfirmEmail,
       fields: Object.fromEntries(Object.entries(changed).map(([k, v]) => [k, v.new])),
     },
@@ -185,6 +191,7 @@ export function parseContentForm(
     slug: unknown;
     status: unknown;
     primaryColor: unknown;
+    schemaType: unknown;
     guestConfirmEmail?: unknown;
     values: Record<string, unknown>;
   },
@@ -194,6 +201,7 @@ export function parseContentForm(
       slug: string;
       status: PublishStatus;
       primaryColor: string | null;
+      schemaType: SiteSchemaType;
       guestConfirmEmail: boolean;
       values: Record<string, string>;
     }
@@ -209,6 +217,8 @@ export function parseContentForm(
   const colorRaw = typeof raw.primaryColor === 'string' ? raw.primaryColor.trim() : '';
   const primaryColor = colorRaw === '' ? null : parseHexColor(colorRaw);
   if (colorRaw !== '' && !primaryColor) return { error: 'Boja mora biti u formatu #RRGGBB.' };
+  const schemaType = parseBusinessType(raw.schemaType);
+  if (!schemaType) return { error: 'Izaberite vrstu salona.' };
   const guestConfirmEmail = raw.guestConfirmEmail === true || raw.guestConfirmEmail === '1' || raw.guestConfirmEmail === 'on';
 
   const values: Record<string, string> = {};
@@ -217,5 +227,5 @@ export function parseContentForm(
     if (parsed === undefined) return { error: `Polje „${field.label}“ je predugačko.` };
     values[fieldId(field)] = parsed;
   }
-  return { name, slug, status, primaryColor, guestConfirmEmail, values };
+  return { name, slug, status, primaryColor, schemaType, guestConfirmEmail, values };
 }

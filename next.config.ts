@@ -12,6 +12,13 @@ const nextConfig: NextConfig = {
     'zen.localhost',
     'bella.localhost',
   ],
+  // Panel i admin ne treba da se pojave u pretrazi
+  async headers() {
+    return ['/admin/:path*', '/panel/:path*'].map((source) => ({
+      source,
+      headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+    }));
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: '8mb',

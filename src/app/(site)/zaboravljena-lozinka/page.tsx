@@ -15,10 +15,10 @@ export default async function Page() {
   if (!tenant) notFound();
 
   return (
-    <main className="mx-auto max-w-md p-6">
-      <p className="text-sm text-neutral-500">{tenant.name}</p>
-      <h1 className="mt-1 text-2xl font-semibold">Zaboravljena lozinka</h1>
-      <p className="mt-2 text-neutral-600">Unesite email svog naloga, pa ćemo vam poslati link za novu lozinku.</p>
+    <main className="mx-auto max-w-md px-4 py-10">
+      <p className="text-sm text-(--site-muted)">{tenant.name}</p>
+      <h1 className="site-heading mt-1">Zaboravljena lozinka</h1>
+      <p className="mt-2 text-(--site-muted)">Unesite email svog naloga, pa ćemo vam poslati link za novu lozinku.</p>
       <ForgotPasswordForm />
     </main>
   );

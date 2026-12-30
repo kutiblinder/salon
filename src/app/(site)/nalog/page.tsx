@@ -7,7 +7,7 @@ import { formatLocalDateTime, formatPrice, STATUS_LABELS } from '@/lib/panel/for
 import { cancelMyAppointment } from './actions';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Moj nalog' };
+export const metadata = { title: 'Moj nalog', robots: { index: false, follow: false } };
 
 export default async function AccountPage() {
   const session = await requireSalonSession();
@@ -26,9 +26,9 @@ export default async function AccountPage() {
   });
 
   return (
-    <main>
-      <h1 className="text-2xl font-semibold">Moj nalog</h1>
-      <dl className="mt-6 space-y-3 rounded-lg border border-neutral-200 p-4">
+    <main className="site-page site-narrow">
+      <h1 className="site-title">Moj nalog</h1>
+      <dl className="mt-6 space-y-3 rounded-lg border border-(--site-line) bg-white p-4">
         <div className="flex justify-between gap-4">
           <dt className="text-neutral-500">Ime</dt>
           <dd className="text-right font-medium">{session.user.name}</dd>
@@ -51,13 +51,13 @@ export default async function AccountPage() {
         </section>
       )}
 
-      <h2 className="mt-10 text-xl font-semibold">Termini</h2>
+      <h2 className="site-heading mt-10">Termini</h2>
       {appointments.length === 0 ? (
         <p className="mt-3 text-sm text-neutral-600">Još nemate zakazanih termina.</p>
       ) : (
         <ul className="mt-3 space-y-3">
           {appointments.map((a) => (
-            <li key={a.id} className="rounded-lg border border-neutral-200 p-4">
+            <li key={a.id} className="rounded-lg border border-(--site-line) bg-white p-4">
               <p className="font-medium">{a.serviceName}</p>
               <p className="mt-1 text-sm text-neutral-600">
                 {formatLocalDateTime(a.startsAt, a.timezone)} · {a.staffName} · {a.locationName}
@@ -90,7 +90,7 @@ export default async function AccountPage() {
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         {memberships > 0 && (
-          <Link href="/panel" className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white">
+          <Link href="/panel" className="site-btn">
             Panel salona
           </Link>
         )}

@@ -1,6 +1,8 @@
 import type { PoolClient } from 'pg';
 import { addDays, eachDateInclusive, localDateOf, weekdayMonday0, zonedTimeToUtcMs } from './time';
 import { resolveShift, type ExceptionEntry, type WeeklyEntry } from './schedule';
+import { loadSpecialHours } from '../hours/load';
+import { limitShift, specialDay, type LocationSpecialHours } from '../hours/special';
 import { computeSlots, mergeStaffSlots, type Interval } from './slots';
 
 /** Najmanje vreme unapred za zakazivanje (minuti). Kasnije moze postati podesavanje salona. */
@@ -175,6 +177,7 @@ export async function getAvailability(
     [...windowParams, q.organizationId, q.excludeAppointmentId ?? null],
   );
 
+  const special = (await loadSpecialHours(client, [q.locationId], q.date, q.date)).get(q.locationId);
   const timeOffByStaff = groupIntervals(timeOffRes.rows);
   const busyByStaff = groupIntervals(busyRes.rows);
 
@@ -188,6 +191,7 @@ export async function getAvailability(
     staff: result.staff,
     weekly: weeklyRes.rows,
     exceptions: exceptionRes.rows,
+    special,
     timeOffByStaff,
     busyByStaff,
     earliestStartMs,
@@ -284,6 +288,7 @@ export async function getOpenDates(
     [...windowParams, q.organizationId],
   );
 
+  const special = (await loadSpecialHours(client, [q.locationId], q.from, q.to)).get(q.locationId);
   const timeOffByStaff = groupIntervals(timeOffRes.rows);
   const busyByStaff = groupIntervals(busyRes.rows);
   const earliestStartMs = q.nowMs + MIN_NOTICE_MIN * 60_000;
@@ -299,6 +304,7 @@ export async function getOpenDates(
       staff,
       weekly: weeklyRes.rows,
       exceptions: exceptionRes.rows.filter((r) => r.work_date === date),
+      special,
       timeOffByStaff,
       busyByStaff,
       earliestStartMs,
@@ -327,10 +333,12 @@ function mergedSlotsForDate(args: {
   staff: { id: string; durationMin: number }[];
   weekly: WeeklyRow[];
   exceptions: ExceptionRow[];
+  special: LocationSpecialHours | undefined;
   timeOffByStaff: Map<string, Interval[]>;
   busyByStaff: Map<string, Interval[]>;
   earliestStartMs: number;
 }): { start: number; staffIds: string[] }[] {
+  const period = specialDay(args.special, args.date);
   const perStaff = args.staff.map((s) => {
     const weekly: WeeklyEntry[] = args.weekly
       .filter((r) => r.staff_id === s.id)
@@ -342,7 +350,7 @@ function mergedSlotsForDate(args: {
         locationId: r.location_id,
         shift: r.start_hm && r.end_hm ? { start: r.start_hm, end: r.end_hm } : null,
       }));
-    const shift = resolveShift({ date: args.date, locationId: args.locationId, weekly, exceptions });
+    const shift = limitShift(resolveShift({ date: args.date, locationId: args.locationId, weekly, exceptions }), period);
     const starts = computeSlots({
       date: args.date,
       timezone: args.timezone,

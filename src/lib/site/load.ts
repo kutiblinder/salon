@@ -1,10 +1,14 @@
 import type { PoolClient } from 'pg';
 import { CONTENT_FIELDS, CONTENT_LANGUAGE, fieldId, findContentField } from '../admin/content-types';
 import { parseHexColor } from '../admin/theme';
+import { addDays, localDateOf } from '../availability/time';
+import { loadSpecialHours } from '../hours/load';
+import { ANNOUNCE_DAYS } from './announcements';
 import { bookableLocations } from './booking';
-import type { BookingCatalog, SiteGalleryItem, SiteLocation, SiteOffer, SiteSalon, SiteStaff } from './types';
+import { parseBusinessType } from './business';
+import type { BookingCatalog, SiteGalleryItem, SiteLocation, SiteNotice, SiteOffer, SiteSalon, SiteStaff } from './types';
 
-export type { BookingCatalog, SiteGalleryItem, SiteLocation, SiteOffer, SiteSalon, SiteStaff } from './types';
+export type { BookingCatalog, SiteGalleryItem, SiteLocation, SiteNotice, SiteOffer, SiteSalon, SiteStaff } from './types';
 
 function jsonbText(value: unknown): string {
   if (typeof value === 'string') return value;
@@ -12,14 +16,6 @@ function jsonbText(value: unknown): string {
     return (value as { text: string }).text;
   }
   return '';
-}
-
-const SCHEMA_TYPES = new Set(['HairSalon', 'DaySpa', 'NailSalon']);
-
-function schemaTypeOf(theme: { schemaType?: unknown }): SiteSalon['schemaType'] {
-  return typeof theme.schemaType === 'string' && SCHEMA_TYPES.has(theme.schemaType)
-    ? (theme.schemaType as SiteSalon['schemaType'])
-    : 'HairSalon';
 }
 
 export async function loadSiteSalon(client: PoolClient, organizationId: string): Promise<SiteSalon | null> {
@@ -30,7 +26,16 @@ export async function loadSiteSalon(client: PoolClient, organizationId: string):
     status: 'draft' | 'published' | 'inactive';
     theme: unknown;
     guest_confirm_email: boolean;
-  }>(`SELECT id, name, slug, status, theme, guest_confirm_email FROM organizations WHERE id = $1`, [organizationId]);
+    logo_media_id: string | null;
+    logo_width: number | null;
+    logo_height: number | null;
+  }>(
+    `SELECT o.id, o.name, o.slug, o.status, o.theme, o.guest_confirm_email,
+            o.logo_media_id, m.width AS logo_width, m.height AS logo_height
+       FROM organizations o LEFT JOIN media m ON m.id = o.logo_media_id
+      WHERE o.id = $1`,
+    [organizationId],
+  );
   const row = res.rows[0];
   if (!row) return null;
   const theme =
@@ -44,7 +49,8 @@ export async function loadSiteSalon(client: PoolClient, organizationId: string):
     status: row.status,
     primaryColor: parseHexColor(theme.primaryColor),
     guestConfirmEmail: row.guest_confirm_email,
-    schemaType: schemaTypeOf(theme),
+    schemaType: parseBusinessType(theme.schemaType) ?? 'HairSalon',
+    logo: row.logo_media_id ? { mediaId: row.logo_media_id, width: row.logo_width, height: row.logo_height } : null,
   };
 }
 
@@ -71,8 +77,9 @@ export async function loadSiteLocations(client: PoolClient, organizationId: stri
     city: string | null;
     phone: string | null;
     email: string | null;
+    timezone: string;
   }>(
-    `SELECT id, name, address, city, phone, email FROM locations
+    `SELECT id, name, address, city, phone, email, timezone FROM locations
       WHERE organization_id = $1 AND is_active ORDER BY sort_order, name`,
     [organizationId],
   );
@@ -89,7 +96,27 @@ export async function loadSiteLocations(client: PoolClient, organizationId: stri
     list.push({ weekday: h.weekday, opens: h.opens, closes: h.closes });
     byLoc.set(h.location_id, list);
   }
-  return locs.rows.map((l) => ({ ...l, hours: byLoc.get(l.id) ?? [] }));
+  // Dan vise na oba kraja: tacan datum racuna se u zoni objekta pri prikazu
+  const today = localDateOf(Date.now(), 'UTC');
+  const special = await loadSpecialHours(client, locs.rows.map((l) => l.id), addDays(today, -1), addDays(today, ANNOUNCE_DAYS + 1));
+  return locs.rows.map((l) => ({
+    ...l,
+    hours: byLoc.get(l.id) ?? [],
+    special: special.get(l.id) ?? { periods: [], openWeekdays: [] },
+  }));
+}
+
+/** Napomene koje nisu istekle; koje se prikazuju danas odlucuje buildAnnouncements. */
+export async function loadSiteNotices(client: PoolClient, organizationId: string): Promise<SiteNotice[]> {
+  const res = await client.query<SiteNotice>(
+    `SELECT id, location_id AS "locationId", body,
+            to_char(starts_on, 'YYYY-MM-DD') AS "from", to_char(ends_on, 'YYYY-MM-DD') AS "to"
+       FROM site_notices
+      WHERE organization_id = $1 AND (ends_on IS NULL OR ends_on >= $2::date)
+      ORDER BY starts_on DESC, id DESC`,
+    [organizationId, addDays(localDateOf(Date.now(), 'UTC'), -1)],
+  );
+  return res.rows;
 }
 
 export async function loadSiteStaff(client: PoolClient, organizationId: string): Promise<SiteStaff[]> {
@@ -138,14 +165,26 @@ export async function loadSiteOffers(client: PoolClient, organizationId: string)
 }
 
 export async function loadSiteGallery(client: PoolClient, organizationId: string): Promise<SiteGalleryItem[]> {
-  const res = await client.query<{ media_id: string; alt_text: string | null; caption: string | null }>(
-    `SELECT g.media_id, g.alt_text, g.caption
+  const res = await client.query<{
+    media_id: string;
+    alt_text: string | null;
+    caption: string | null;
+    width: number | null;
+    height: number | null;
+  }>(
+    `SELECT g.media_id, g.alt_text, g.caption, m.width, m.height
        FROM gallery_items g JOIN media m ON m.id = g.media_id
       WHERE g.organization_id = $1
       ORDER BY g.sort_order, g.id`,
     [organizationId],
   );
-  return res.rows.map((r) => ({ mediaId: r.media_id, altText: r.alt_text, caption: r.caption }));
+  return res.rows.map((r) => ({
+    mediaId: r.media_id,
+    altText: r.alt_text,
+    caption: r.caption,
+    width: r.width,
+    height: r.height,
+  }));
 }
 
 export async function loadBookingCatalog(client: PoolClient, organizationId: string): Promise<BookingCatalog> {

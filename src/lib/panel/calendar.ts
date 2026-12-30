@@ -1,13 +1,18 @@
 import type { PoolClient } from 'pg';
 import { resolveShift, type ShiftWindow } from '../availability/schedule';
 import { addDays, hmToMinutes, weekdayMonday0, zonedTimeToUtcMs } from '../availability/time';
+import { loadSpecialHours } from '../hours/load';
+import { fitsPeriod, limitShift, specialDay, type HourPeriod } from '../hours/special';
 import { formatTime } from './format';
 import type { PanelLocation } from './core';
 import { TIME_OFF_LABELS, type TimeOffKind } from './time-off-types';
 
 /** Smena i odsustva jednog radnika za jedan dan na jednoj lokaciji. */
 export interface StaffDay {
+  /** Vec ogranicena posebnim radnim vremenom objekta */
   shift: ShiftWindow | null;
+  /** Posebno radno vreme objekta tog dana (praznik, skraceno) */
+  period?: HourPeriod | null;
   timeOff: { kind: TimeOffKind; startsAt: Date; endsAt: Date }[];
 }
 
@@ -45,11 +50,14 @@ export async function loadStaffDays(
       new Date(zonedTimeToUtcMs(addDays(date, 1), '00:00', location.timezone)).toISOString(),
     ],
   );
+  const special = await loadSpecialHours(client, [location.id], date, date);
+  const period = specialDay(special.get(location.id), date);
   return new Map(
     staffIds.map((id) => [
       id,
       {
-        shift: resolveShift({
+        period,
+        shift: limitShift(resolveShift({
           date,
           locationId: location.id,
           weekly: weekly.rows
@@ -62,7 +70,7 @@ export async function loadStaffDays(
               locationId: r.location_id,
               shift: r.start_hm && r.end_hm ? { start: r.start_hm, end: r.end_hm } : null,
             })),
-        }),
+        }), period),
         timeOff: timeOff.rows
           .filter((r) => r.staff_id === id)
           .map((r) => ({ kind: r.kind, startsAt: r.starts_at, endsAt: r.ends_at })),
@@ -90,6 +98,10 @@ export function scheduleWarning(a: CalendarItem, day: StaffDay | undefined, time
   const end = start + a.durationMin * 60_000;
   const off = day.timeOff.find((t) => t.startsAt.getTime() < end && t.endsAt.getTime() > start);
   if (off) return `Radnik je tada odsutan (${TIME_OFF_LABELS[off.kind].toLowerCase()})`;
+  if (day.period && !day.period.hours) return `Objekat je tog dana zatvoren${day.period.note ? ` (${day.period.note})` : ''}`;
+  if (day.period && !fitsPeriod(day.period, formatTime(a.startsAt, timeZone), a.durationMin)) {
+    return 'Termin je van posebnog radnog vremena objekta';
+  }
   if (!day.shift) return 'Radnik tog dana ne radi u ovom objektu';
   const from = hmToMinutes(formatTime(a.startsAt, timeZone));
   if (from < hmToMinutes(day.shift.start) || from + a.durationMin > hmToMinutes(day.shift.end)) {

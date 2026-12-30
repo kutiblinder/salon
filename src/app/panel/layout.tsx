@@ -30,6 +30,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   if (ctx.locationsFor('schedule.manage').length > 0) {
     items.push({ href: '/panel/smene', label: 'Smene' });
     items.push({ href: '/panel/odsustva', label: 'Odsustva' });
+    items.push({ href: '/panel/radno-vreme', label: 'Radno vreme' });
   }
   if (ctx.locationsFor('staff.manage').length > 0) items.push({ href: '/panel/zaposleni', label: 'Zaposleni' });
 

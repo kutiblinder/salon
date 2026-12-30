@@ -21,7 +21,7 @@ Odluke donete pri implementaciji koje nisu bile u `CLAUDE.md`. Svaku može da pr
    (`POST /api/appointments/confirm`) samo dok je `pending`.
 
 Greške: `400` neispravan unos (`invalid_*`, `consent_required`), `404` salon/lokacija/usluga ne postoji,
-`409 slot_unavailable` (termin nije u slobodnim terminima: van smene, van koraka, prošlost, > 90 dana),
+`409 slot_unavailable` (termin nije u slobodnim terminima: van smene, van posebnog radnog vremena objekta, van koraka, prošlost, > 90 dana),
 `409 slot_taken` (neko je upravo zauzeo termin; hvata se greška `23P01` iz baze).
 
 ## Odluke

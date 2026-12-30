@@ -13,6 +13,7 @@ export default async function AdminConsoleLayout({ children }: { children: React
     items.push({ href: '/admin/nalozi', label: 'Nalozi' });
     items.push({ href: '/admin/zaposleni', label: 'Zaposleni' });
     items.push({ href: '/admin/objekti', label: 'Objekti' });
+    items.push({ href: '/admin/radno-vreme', label: 'Radno vreme' });
     items.push({ href: '/admin/sadrzaj', label: 'Sadržaj' });
     items.push({ href: '/admin/cene', label: 'Cene' });
     items.push({ href: '/admin/galerija', label: 'Galerija' });

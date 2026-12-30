@@ -5,7 +5,7 @@ import { runPlatformAction, type ActionResult } from '@/lib/admin/context';
 import { parseOrgName } from '@/lib/admin/content';
 import { createOrganization, deleteOrganization } from '@/lib/admin/organizations';
 import { parseLocationName, parseSlug } from '@/lib/admin/organizations-parse';
-import { deleteObject } from '@/lib/storage';
+import { deleteMediaFiles } from '@/lib/media';
 import { isId } from '@/lib/ids';
 
 export type CreateSalonState = ActionResult<{ name: string; slug: string }> | null;
@@ -42,7 +42,7 @@ export async function deleteSalonAction(_prev: DeleteSalonState, formData: FormD
   });
   if (!result.ok) return result;
   for (const key of result.data) {
-    await deleteObject(key);
+    await deleteMediaFiles(key);
   }
   refresh();
   return { ok: true, data: { message: 'Salon je obrisan.' } };

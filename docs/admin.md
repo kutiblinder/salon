@@ -35,6 +35,11 @@ kao korisnika. Prijava: nalog sa `organization_id` NULL i ulogom `admin` na plat
 - Kontakt i cenovnik prikazuju sve aktivne objekte. Zakazivanje nudi izbor samo kad ima **više**
   objekata sa cenom; jedan objekat se bira sam.
 
+## Radno vreme (`/admin/radno-vreme`)
+
+Praznici, skraćeno radno vreme i napomene na početnoj, isto kao u panelu salona (`docs/panel.md`, Radno vreme i napomene).
+Redovno nedeljno radno vreme je na stranici objekta.
+
 ## Nalozi (`/admin/nalozi`)
 
 - Samo dok je admin ušao u salon. Vlasnik, menadžer ili zaposleni (članstvo na nivou salona).
@@ -57,6 +62,12 @@ kao korisnika. Prijava: nalog sa `organization_id` NULL i ulogom `admin` na plat
 
 ## Sadrzaj (`/admin/sadrzaj`)
 
+- **Logo**: PNG, JPEG ili WebP do 2 MB (SVG ne). Prazne ivice se seku. Bez logoa u zaglavlju stoji naziv, a ikonica
+  sajta je prvo slovo na boji salona. Zaglavlje je svetlo, pa se beo logo ne vidi (upozorenje je i u formi).
+  `organizations.logo_media_id`, kod u `src/lib/admin/logo.ts`.
+- **Vrsta salona**: frizerski / masaža / manikir i pedikir. Po njoj Google zna čime se salon bavi.
+- **Naslov i opis za Google**: opciono; šta stoji kad su prazni piše u `docs/sajt.md`, Google (SEO).
+- Velika slika na početnoj je prva slika u galeriji (`/admin/galerija`, dugmad Gore i Dole).
 - Dozvola `content.edit` (samo admin, dok vlasniku ne ukljucis prekidac).
 - Naziv salona, poddomen (`slug`), status sajta (`draft` / `published` / `inactive`), primarna boja (`organizations.theme.primaryColor`),
   prekidač „gost mora da potvrdi termin emailom“ (`guest_confirm_email`, rok 1 sat).
@@ -65,7 +76,7 @@ kao korisnika. Prijava: nalog sa `organization_id` NULL i ulogom `admin` na plat
   Kontrast belog/crnog teksta na toj boji se racuna u `src/lib/admin/theme.ts`.
 - Tekstovi: `site_content` kljuc-vrednost. Dozvoljeni kljucevi su u kodu (`CONTENT_FIELDS` u
   `src/lib/admin/content-types.ts`). Svaka izmena polja ide u `site_content_history`.
-- Logo i favicon nisu ovde (kasnije, isti mehanizam kao galerija). Custom domen: `/admin/domeni`.
+- Custom domen: `/admin/domeni`.
 
 ## Cenovnik (`/admin/cene`)
 

@@ -1,85 +1,143 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
-import { withTenant } from '@/lib/db';
-import { textOnPrimary } from '@/lib/admin/theme';
+import { getSite } from '@/lib/site/data';
+import { uniqueServices } from '@/lib/site/seo';
 import { resolveTenantByHost } from '@/lib/tenant';
-import { loadSiteContent, loadSiteOffers, loadSiteSalon } from '@/lib/site/load';
-import { formatPrice } from '@/lib/panel/format';
+import { Announcements } from './_components/announcements';
+import { LocationCard } from './_components/location-card';
+import { Photo } from './_components/photo';
+import { PriceList } from './_components/price-list';
 
 export const dynamic = 'force-dynamic';
 
+export async function generateMetadata(): Promise<Metadata> {
+  return (await getSite()) ? { alternates: { canonical: '/' } } : {};
+}
+
+const HOME_SERVICES = 6;
+
 export default async function HomePage() {
-  const host = (await headers()).get('host');
-  const tenant = await resolveTenantByHost(host);
+  if (!(await resolveTenantByHost((await headers()).get('host')))) return <PlatformHome />;
+  const site = await getSite();
+  if (!site) notFound();
 
-  if (!tenant) {
-    return (
-      <main className="mx-auto max-w-2xl p-8">
-        <h1 className="text-3xl font-semibold">Salon platforma</h1>
-        <p className="mt-4 text-neutral-600">
-          Nijedan salon nije izabran za ovaj domen. Za razvoj otvori{' '}
-          <code>http://ateljekosic.rs:3000</code> (posle <code>npm run db:seed</code> i{' '}
-          <code>npm run hosts:dev</code>).
-        </p>
-        <p className="mt-4 text-sm text-neutral-600">
-          <Link href="/admin" className="underline">
-            Admin
-          </Link>
-          {' · '}
-          <Link href="/privatnost" className="underline">
-            Politika privatnosti
-          </Link>
-        </p>
-      </main>
-    );
-  }
-
-  const { salon, content, offers } = await withTenant(tenant.id, async (client) => ({
-    salon: await loadSiteSalon(client, tenant.id),
-    content: await loadSiteContent(client, tenant.id),
-    offers: await loadSiteOffers(client, tenant.id),
-  }));
-  if (!salon) return null;
-
-  const primary = salon.primaryColor ?? '#171717';
-  const onPrimary = textOnPrimary(primary) === 'white' ? '#ffffff' : '#171717';
-  const title = content['home.hero_title'] || salon.name;
+  const { salon, content, offers, locations, notices, gallery } = site;
+  const services = uniqueServices(offers);
+  const [cover, ...photos] = gallery;
+  // Crtica ostaje uz prethodnu rec, da red ne pocne crticom
+  const title = (content['home.hero_title'] || salon.name).replace(/ ([–—]) /g, '\u00a0$1 ');
   const subtitle = content['home.hero_subtitle'];
   const intro = content['home.intro'];
-  const preview = offers.slice(0, 4);
+  const now = Date.now();
 
   return (
     <main>
-      <h1 className="text-3xl font-semibold">{title}</h1>
-      {subtitle && <p className="mt-3 text-lg text-neutral-700">{subtitle}</p>}
-      {intro && <p className="mt-4 whitespace-pre-line text-neutral-700">{intro}</p>}
-      <p className="mt-6">
-        <Link
-          href="/zakazivanje"
-          className="inline-flex min-h-12 items-center rounded-md px-5 text-base font-medium"
-          style={{ background: primary, color: onPrimary }}
-        >
-          Zakaži termin
-        </Link>
-      </p>
-      {preview.length > 0 && (
-        <section className="mt-10">
-          <h2 className="text-xl font-semibold">Usluge</h2>
-          <ul className="mt-3 divide-y divide-neutral-200 rounded-lg border border-neutral-200">
-            {preview.map((o) => (
-              <li key={`${o.locationId}-${o.serviceId}`} className="flex items-baseline justify-between gap-3 px-3 py-3">
-                <span>{o.name}</span>
-                <span className="shrink-0 text-sm text-neutral-600">{formatPrice(o.price, o.currency)}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-sm">
-            <Link href="/cenovnik" className="underline">
-              Ceo cenovnik
+      <Announcements locations={locations} notices={notices} now={now} />
+      <section className={`mx-auto grid max-w-[80rem] ${cover ? 'md:grid-cols-[1fr_1.15fr]' : ''}`}>
+        {cover && (
+          <Photo
+            item={cover}
+            priority
+            sizes="(min-width: 768px) 55vw, 100vw"
+            className="aspect-[3/2] w-full object-cover md:order-last md:aspect-auto md:h-full md:max-h-[36rem] md:min-h-[30rem]"
+          />
+        )}
+        <div className="flex flex-col justify-center bg-(--salon-primary) px-4 py-9 text-(--salon-on-primary) md:py-16 md:pr-10 md:pl-[clamp(1rem,calc((100vw-68rem)/2+1rem),7rem)]">
+          <h1 className="site-title">{title}</h1>
+          {subtitle && <p className="mt-4 max-w-[34ch] text-lg leading-relaxed">{subtitle}</p>}
+          <p className="mt-7">
+            <Link
+              href="/zakazivanje"
+              className="inline-flex min-h-12 items-center rounded-md bg-(--salon-on-primary) px-6 font-semibold text-(--salon-primary) hover:opacity-90"
+            >
+              Zakaži termin
             </Link>
           </p>
-        </section>
-      )}
+        </div>
+      </section>
+
+      <div className="site-page space-y-16 pt-12!">
+        <div className="grid gap-12 md:grid-cols-[1.25fr_1fr] md:gap-16">
+          {services.length > 0 && (
+            <section>
+              <h2 className="site-heading">Usluge i cene</h2>
+              <div className="mt-4">
+                <PriceList rows={services.slice(0, HOME_SERVICES)} />
+              </div>
+              {services.length > HOME_SERVICES && (
+                <p className="mt-4">
+                  <Link href="/cenovnik" className="site-link">
+                    Ceo cenovnik
+                  </Link>
+                </p>
+              )}
+            </section>
+          )}
+          <div className="space-y-10">
+            {locations.length > 0 && (
+              <section>
+                <h2 className="site-heading">Gde smo</h2>
+                <div className="mt-5 space-y-4">
+                  {locations.map((l) => (
+                    <LocationCard key={l.id} location={l} salonName={salon.name} showName={locations.length > 1} now={now} />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
+
+        {(intro || photos.length > 0) && (
+          <section className="grid gap-8 md:grid-cols-[1fr_1.25fr] md:items-center md:gap-16">
+            {intro && (
+              <div>
+                <h2 className="site-heading">O salonu</h2>
+                <p className="site-text mt-4">{intro}</p>
+                <p className="mt-4">
+                  <Link href="/o-nama" className="site-link">
+                    Upoznajte tim
+                  </Link>
+                </p>
+              </div>
+            )}
+            {photos.length > 0 && (
+              <div className="grid grid-cols-2 gap-3">
+                {photos.slice(0, 2).map((p) => (
+                  <Photo
+                    key={p.mediaId}
+                    item={p}
+                    sizes="(min-width: 768px) 300px, 50vw"
+                    className="aspect-[4/5] w-full rounded-md object-cover"
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function PlatformHome() {
+  return (
+    <main className="mx-auto max-w-2xl p-8">
+      <h1 className="text-3xl font-semibold">Salon platforma</h1>
+      <p className="mt-4 text-neutral-600">
+        Nijedan salon nije izabran za ovaj domen. Za razvoj otvori <code>http://ateljekosic.rs:3000</code> (posle{' '}
+        <code>npm run db:seed</code> i <code>npm run hosts:dev</code>).
+      </p>
+      <p className="mt-4 text-sm text-neutral-600">
+        <Link href="/admin" className="underline">
+          Admin
+        </Link>
+        {' · '}
+        <Link href="/privatnost" className="underline">
+          Politika privatnosti
+        </Link>
+      </p>
     </main>
   );
 }

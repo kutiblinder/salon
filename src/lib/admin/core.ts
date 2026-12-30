@@ -4,6 +4,7 @@ import type { CurrentSession } from '../auth/session';
 import { can, type Actor, type Permission, type PermissionRules } from '../auth/permissions';
 import type { SalonSettings } from './content-types';
 import { UserFacingError } from '../user-error';
+import { parseBusinessType } from '../site/business';
 import { parseHexColor } from './theme';
 
 export class AdminError extends UserFacingError {}
@@ -22,9 +23,9 @@ export interface AdminContext {
   require(permission: Permission): void;
 }
 
-function themeColor(theme: unknown): string | null {
+function themeValue(theme: unknown, key: 'primaryColor' | 'schemaType'): unknown {
   if (!theme || typeof theme !== 'object' || Array.isArray(theme)) return null;
-  return parseHexColor((theme as { primaryColor?: unknown }).primaryColor);
+  return (theme as Record<string, unknown>)[key];
 }
 
 export async function loadAdminContext(client: PoolClient, session: PlatformSession): Promise<AdminContext | null> {
@@ -40,7 +41,11 @@ export async function loadAdminContext(client: PoolClient, session: PlatformSess
     status: 'draft' | 'published' | 'inactive';
     theme: unknown;
     guest_confirm_email: boolean;
-  }>(`SELECT id, name, slug, status, theme, guest_confirm_email FROM organizations WHERE id = $1`, [organizationId]);
+    logo_media_id: string | null;
+  }>(
+    `SELECT id, name, slug, status, theme, guest_confirm_email, logo_media_id FROM organizations WHERE id = $1`,
+    [organizationId],
+  );
   const row = res.rows[0];
   if (!row) return null;
 
@@ -55,7 +60,9 @@ export async function loadAdminContext(client: PoolClient, session: PlatformSess
       name: row.name,
       slug: row.slug,
       status: row.status,
-      primaryColor: themeColor(row.theme),
+      primaryColor: parseHexColor(themeValue(row.theme, 'primaryColor')),
+      schemaType: parseBusinessType(themeValue(row.theme, 'schemaType')) ?? 'HairSalon',
+      logoMediaId: row.logo_media_id,
       guestConfirmEmail: row.guest_confirm_email,
     },
     actor,

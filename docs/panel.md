@@ -59,7 +59,7 @@ da li to zeli. Posebno kad se menja **radnik**: klijent je mozda dosao bas zbog 
 ### Upozorenje da termin ne moze da se odrzi
 
 Kalendar, vrh strane i kartica upozoravaju ako je predstojeci termin u vreme odsustva radnika, van
-njegove smene, ili radnik vise ne radi u objektu (`scheduleWarning()`). Salon zove klijenta, pa premesta ili otkazuje.
+njegove smene, van posebnog radnog vremena objekta, ili radnik vise ne radi u objektu (`scheduleWarning()`). Salon zove klijenta, pa premesta ili otkazuje.
 
 ## Smene (`/panel/smene`)
 
@@ -89,6 +89,28 @@ njegove smene, ili radnik vise ne radi u objektu (`scheduleWarning()`). Salon zo
   odmah**: prikazu se termini i telefoni klijenata, a cuva se na „Sacuvaj ipak, pozvacu klijente“
   (`createTimeOffChecked()`). Ako u medjuvremenu stigne nov termin, upozorenje se ponavlja.
 - Dok se ti termini ne premeste ili otkazu, upozorenje stoji uz odsustvo.
+
+## Radno vreme i napomene (`/panel/radno-vreme`)
+
+**Posebno radno vreme** (`location_hour_periods`): praznik, skraceno ili sezonsko radno vreme objekta za period.
+
+- Unos: objekti (jedan ili vise), od-do datuma (oba ukljucena), „Ne radimo“ ili sati, razlog koji se vidi na sajtu.
+- Menja ga nalog sa `schedule.manage` nad celim objektom: vlasnik sve, menadzer objekta samo svoj, admin na
+  `/admin/radno-vreme`. Zaposleni sa `own_only` samo vidi unose.
+- **Utice na zakazivanje**, i na sajtu i u panelu: neradan dan nema slobodnih termina, a smene se seku na uneto vreme
+  (`limitShift()` u `src/lib/hours/special.ts`). Duze vreme **ne produzava smene**: radnicima treba uneti i smene
+  (upozorenje je u formi). Redovno radno vreme objekta (`location_hours`) i dalje samo informise klijente.
+- Uneti sati ne vaze danima kad objekat inace ne radi, osim uz „Radimo i danima kad je inace zatvoreno“.
+- Jedan dan ima najvise jedan unos po objektu (constraint `location_hour_periods_no_overlap`). Izmena = obrisi i unesi ponovo.
+- Zakazani termini se ne otkazuju. Ako ih ima van novog vremena, unos se **ne cuva odmah**: prikazu se termini i telefoni,
+  a cuva se na „Sacuvaj ipak, pozvacu klijente“ (isto kao odsustva). Upozorenje stoji dok se termini ne srede.
+- Na sajtu: `docs/sajt.md`, Napomene i izmene radnog vremena.
+
+**Napomene** (`site_notices`): kratak tekst (do 300 znakova) koji se odmah pojavi na vrhu pocetne i zakazivanja.
+Opciono od kog i do kog datuma, za ceo salon ili jedan objekat. Za ceo salon objavljuje samo nalog koji ima dozvolu nad
+celim salonom. Napomena **ne zatvara termine**: za neradne dane se koristi posebno radno vreme (pise i u aplikaciji).
+
+Kod: `src/lib/hours/manage.ts`, zajednicka forma `src/app/_ui/hours-editor.tsx`. Sve ide u audit log.
 
 ## Klijenti (`/panel/klijenti`)
 

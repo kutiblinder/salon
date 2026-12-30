@@ -1,39 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { startTransition, useActionState, useState } from 'react';
+import { ConflictList } from '@/app/_ui/conflict-list';
 import { formatTimeOffRange } from '@/lib/panel/format';
 import { TIME_OFF_LABELS, type TimeOffConflict, type TimeOffKind, type TimeOffRow, type TimeOffStaff } from '@/lib/panel/time-off-types';
 import { removeTimeOff, saveTimeOff, type FormState } from './actions';
 
 const inputClass = 'mt-1 block w-full rounded-md border border-neutral-300 px-3 py-2 text-base';
-
-/** Termini koji ostaju zakazani: salon mora da pozove svakog klijenta. */
-function ConflictList({ conflicts }: { conflicts: TimeOffConflict[] }) {
-  return (
-    <ul className="mt-2 space-y-1">
-      {conflicts.map((c) => {
-        const [y, m, d] = c.date.split('-').map(Number);
-        return (
-          <li key={c.id}>
-            <Link href={`/panel/termini?lokacija=${c.locationId}&datum=${c.date}&termin=${c.id}`} className="font-medium underline">
-              {d}.{m}.{y}. u {c.time}, {c.clientName}
-            </Link>
-            {` · ${c.serviceName}`}
-            {c.clientPhone && (
-              <>
-                {' · '}
-                <a href={`tel:${c.clientPhone}`} className="underline">
-                  {c.clientPhone}
-                </a>
-              </>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 export function TimeOffForm({
   staff,
