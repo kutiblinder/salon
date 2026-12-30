@@ -4,8 +4,7 @@ import { useRouter } from 'next/navigation';
 import { startTransition, useActionState, useEffect } from 'react';
 import { WEEKDAYS } from '@/lib/panel/schedule-types';
 import type { AdminLocationDetail } from '@/lib/admin/locations-types';
-import { ConfirmDelete } from '../confirm-delete';
-import { createLocationAction, deleteLocationAction, updateLocationAction, type FormState } from './actions';
+import { createLocationAction, updateLocationAction, type FormState } from './actions';
 
 const inputClass = 'mt-1 block w-full rounded-md border border-neutral-300 px-3 py-2 text-base';
 
@@ -69,12 +68,6 @@ export function LocationForm({ location }: { location?: AdminLocationDetail }) {
           Redosled
           <input name="sortOrder" type="number" min={0} defaultValue={location?.sortOrder ?? 0} className={inputClass} />
         </label>
-        {location && (
-          <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-            <input type="checkbox" name="isActive" defaultChecked={location.isActive} className="size-4" />
-            Aktivan (vidi se na kontaktu, cenovniku i zakazivanju)
-          </label>
-        )}
       </section>
 
       <section className="space-y-3 rounded-lg border border-neutral-200 bg-white p-4">
@@ -118,23 +111,6 @@ export function LocationForm({ location }: { location?: AdminLocationDetail }) {
       {state && !state.ok && <p className="text-sm text-rose-700">{state.error}</p>}
       {state?.ok && <p className="text-sm text-green-800">{state.data.message}</p>}
     </form>
-      {location && (
-        <section className="rounded-lg border border-rose-200 bg-white p-4">
-          <h2 className="font-medium">Brisanje</h2>
-          <p className="mt-1 text-sm text-neutral-600">
-            Ne može se obrisati poslednji objekat ni objekat sa zakazanim terminima.
-          </p>
-          <div className="mt-3">
-            <ConfirmDelete
-              action={deleteLocationAction}
-              label="Obriši objekat"
-              message={`Obrisati objekat „${location.name}“? Prošli termini na njemu se brišu.`}
-            >
-              <input type="hidden" name="locationId" value={location.id} />
-            </ConfirmDelete>
-          </div>
-        </section>
-      )}
     </div>
   );
 }

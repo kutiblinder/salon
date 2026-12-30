@@ -1,9 +1,8 @@
 'use server';
 
 import { refresh } from 'next/cache';
-import { redirect } from 'next/navigation';
 import { runAdminAction, type ActionResult } from '@/lib/admin/context';
-import { deleteStaffProfile, loadStaffLocations, setStaffActive, staffAccess } from '@/lib/admin/staff';
+import { loadStaffLocations, staffAccess } from '@/lib/admin/staff';
 import { isId } from '@/lib/ids';
 import {
   createStaff,
@@ -11,13 +10,13 @@ import {
   parseEmail,
   parseStaffProfileForm,
   updateStaff,
+  archiveStaff,
+  restoreStaff,
 } from '@/lib/panel/staff';
-import type { CreateLoginResult } from '@/lib/panel/staff-types';
+import type { ArchiveStaffState, CreateLoginResult } from '@/lib/panel/staff-types';
 
 export type FormState = ActionResult<{ message: string; id?: string }> | null;
 export type LoginFormState = ActionResult<CreateLoginResult> | null;
-export type DeleteStaffState = ActionResult<{ message: string }> | null;
-export type StaffActiveState = ActionResult<{ message: string }> | null;
 
 export async function createStaffAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = parseStaffProfileForm(formData);
@@ -40,7 +39,6 @@ export async function updateStaffAction(_prev: FormState, formData: FormData): P
     await updateStaff(client, staffAccess(ctx, locations), {
       staffId,
       ...parsed,
-      isActive: formData.get('isActive') === 'on',
     });
     return { message: 'Profil je sačuvan.' };
   });
@@ -66,20 +64,27 @@ export async function createLoginAction(_prev: LoginFormState, formData: FormDat
   });
 }
 
-export async function deleteStaffAction(_prev: DeleteStaffState, formData: FormData): Promise<DeleteStaffState> {
+export async function archiveStaffAction(_prev: ArchiveStaffState, formData: FormData): Promise<ArchiveStaffState> {
   const staffId = String(formData.get('staffId') ?? '');
-  if (!isId(staffId)) return { ok: false, error: 'Zaposleni ne postoji.' };
-  const result = await runAdminAction((client, ctx) => deleteStaffProfile(client, ctx, staffId));
-  if (!result.ok) return result;
-  redirect('/admin/zaposleni');
+  if (!isId(staffId)) return { ok: false, error: 'Neispravan zahtev.' };
+  const acknowledged = formData.getAll('acknowledged').map(String).filter(isId);
+  const result = await runAdminAction(async (client, ctx) => {
+    const locations = await loadStaffLocations(client, ctx);
+    const r = await archiveStaff(client, staffAccess(ctx, locations), staffId, acknowledged);
+    return r.archived ? { message: 'Zaposleni je u arhivi.' } : { message: '', upcoming: r.upcoming };
+  });
+  if (result.ok && !result.data.upcoming) refresh();
+  return result;
 }
 
-export async function setStaffActiveAction(_prev: StaffActiveState, formData: FormData): Promise<StaffActiveState> {
+export async function restoreStaffAction(_prev: ArchiveStaffState, formData: FormData): Promise<ArchiveStaffState> {
   const staffId = String(formData.get('staffId') ?? '');
-  if (!isId(staffId)) return { ok: false, error: 'Zaposleni ne postoji.' };
-  const isActive = formData.get('isActive') === '1';
-  const result = await runAdminAction((client, ctx) => setStaffActive(client, ctx, staffId, isActive));
-  if (!result.ok) return result;
-  refresh();
-  return { ok: true, data: { message: isActive ? 'Zaposleni je aktivan.' : 'Zaposleni je deaktiviran.' } };
+  if (!isId(staffId)) return { ok: false, error: 'Neispravan zahtev.' };
+  const result = await runAdminAction(async (client, ctx) => {
+    const locations = await loadStaffLocations(client, ctx);
+    await restoreStaff(client, staffAccess(ctx, locations), staffId);
+    return { message: 'Zaposleni je vraćen iz arhive. Proverite smene.' };
+  });
+  if (result.ok) refresh();
+  return result;
 }

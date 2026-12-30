@@ -103,16 +103,22 @@ njegove smene, ili radnik vise ne radi u objektu (`scheduleWarning()`). Salon zo
 
 ## Zaposleni (`/panel/zaposleni`)
 
-- Profil (`staff`): ime, titula, opis, redosled, aktivan. Izmena imena menja i ime naloga.
+- Profil (`staff`): ime, titula, opis, redosled. Izmena imena menja i ime naloga.
   Slika (`photo_url`) nije u ovom koraku.
   Bar jedna lokacija. Usluge opcione; prazno trajanje = trajanje sa `location_services`.
 - Menja nalog sa `staff.manage` (vlasnik, ili admin platforme u salonu). Menadzer i zaposleni
   nemaju ovu dozvolu.
 - Skidanje lokacije brise `weekly_schedule` i `schedule_exceptions` vezane za tu lokaciju
-  (slobodan dan bez lokacije ostaje).
-- Deaktivacija (`is_active = false`): ne vidi se za zakazivanje, profil ostaje, ne može da se
-  prijavi (sesije se brišu). Brisanje na detalju: odbija se ako ima buduće termine; profil i
-  nalog za prijavu se uklanjaju. Admin platforme isto sa `/admin/zaposleni`.
+  (slobodan dan bez lokacije ostaje). Arhiviran objekat nije u formi, pa veza i smene na njemu ostaju.
+- **Arhiviranje umesto brisanja** (`is_active = false`): radnik se ne vidi na sajtu, ne prima termine i ne može da
+  se prijavi (sesije se brišu; vlasnik i menadžer i dalje mogu). Stari termini, objekti, usluge, smene i nalog ostaju,
+  pa „Vrati iz arhive“ vraća sve. Arhiva je na dnu liste. Brisanje zaposlenog više ne postoji.
+  - **Predstojeći termini se ne otkazuju sami.** Aplikacija ih prikaže pre arhiviranja i traži potvrdu da će klijenti
+    biti pozvani (salon pita klijenta da li želi kod drugog radnika). Potvrda važi samo za prikazane termine: ako u
+    međuvremenu stigne novi, pita se ponovo. Dok ne budu rešeni, upozorenje stoji u arhivi i na profilu.
+  - Radnik kome su svi objekti u arhivi ima upozorenje na listi i na profilu: ne prima termine dok ne dobije objekat.
+  - Termini arhiviranog radnika su u kalendaru u koloni „Ostali“, sa imenom radnika.
+  - Termin na arhiviranom objektu ostaje u kartonu klijenta, bez linka na kalendar.
 - **Nalog za prijavu**: ako email vec postoji u tom salonu, veze se (dodaje se `staff`
   clanstvo, `staff.user_id`); inace se pravi `users` + `accounts` kao `user:create`.
   Klijentu sa nepotvrdjenim emailom tada se menja lozinka (vidi `docs/admin.md`, Nalozi).

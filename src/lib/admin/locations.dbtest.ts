@@ -7,7 +7,14 @@ import { testId } from '../test-id';
 import type { PoolClient } from 'pg';
 import { getPool, withTenant } from '../db';
 import { loadAdminContext, AdminError, type AdminContext, type PlatformSession } from './core';
-import { createLocation, deleteLocation, getLocation, updateLocation } from './locations';
+import {
+  archiveLocation,
+  createLocation,
+  getLocation,
+  loadLocationUsage,
+  restoreLocation,
+  updateLocation,
+} from './locations';
 
 const ORG = testId();
 const OTHER = testId();
@@ -83,94 +90,91 @@ test('pravi drugi objekat, kopira cene, upisuje sate i audit', async () => {
   assert.ok(audit.rows.some((r) => r.action === 'locations.create'));
 });
 
-test('ne sme da se deaktivira poslednji aktivan objekat', async () => {
-  const extras = await getPool().query<{ id: string }>(
-    `SELECT id FROM locations WHERE organization_id = $1 AND id <> $2`,
-    [ORG, LOC],
-  );
-  for (const row of extras.rows) {
-    await asAdmin((client, ctx) =>
-      updateLocation(client, ctx, {
-        locationId: row.id,
-        name: 'Drugi',
-        address: null,
-        city: null,
-        phone: null,
-        email: null,
-        slotStepMin: 15,
-        sortOrder: 1,
-        isActive: false,
-        hours: [],
-      }),
-    );
-  }
-  await assert.rejects(
-    asAdmin((client, ctx) =>
-      updateLocation(client, ctx, {
-        locationId: LOC,
-        name: 'Prvi',
-        address: null,
-        city: null,
-        phone: null,
-        email: null,
-        slotStepMin: 15,
-        sortOrder: 0,
-        isActive: false,
-        hours: [],
-      }),
-    ),
-    AdminError,
-  );
-});
-
-test('briše drugi objekat; poslednji se ne briše', async () => {
-  const extras = await getPool().query<{ id: string }>(
-    `SELECT id FROM locations WHERE organization_id = $1 AND id <> $2`,
-    [ORG, LOC],
-  );
-  assert.ok(extras.rows[0]);
-  const extraId = extras.rows[0].id;
-  await asAdmin((client, ctx) => deleteLocation(client, ctx, extraId));
-  const gone = await getPool().query(`SELECT 1 FROM locations WHERE id = $1`, [extraId]);
-  assert.equal(gone.rowCount, 0);
-  const leftover = await getPool().query<{ id: string }>(
-    `SELECT id FROM locations WHERE organization_id = $1 AND id <> $2`,
-    [ORG, LOC],
-  );
-  for (const row of leftover.rows) {
-    await asAdmin((client, ctx) => deleteLocation(client, ctx, row.id));
-  }
-  await assert.rejects(asAdmin((client, ctx) => deleteLocation(client, ctx, LOC)), AdminError);
-  const audit = await getPool().query(
-    `SELECT action FROM audit_log WHERE organization_id = $1 AND object_id = $2 AND action = 'locations.delete'`,
-    [ORG, extraId],
-  );
-  assert.equal(audit.rowCount, 1);
-});
-
-test('ne sme da se obriše objekat sa budućim terminom', async () => {
-  const staff = testId();
-  const extra = await asAdmin((client, ctx) =>
+async function newLocation(name: string) {
+  const created = await asAdmin((client, ctx) =>
     createLocation(client, ctx, {
-      name: 'Sa terminom',
-      address: null,
-      city: null,
-      phone: null,
-      email: null,
-      slotStepMin: 15,
-      sortOrder: 3,
-      hours: [],
+      name, address: null, city: null, phone: null, email: null, slotStepMin: 15, sortOrder: 3, hours: [],
     }),
   );
-  await getPool().query(`
-    INSERT INTO staff (id, organization_id, display_name) VALUES ('${staff}', '${ORG}', 'Radnik');
-    INSERT INTO appointments (
-      organization_id, location_id, staff_id, service_id, guest_name, guest_phone,
-      starts_at, ends_at, service_name_snapshot, price_snapshot, duration_snapshot_min, status
-    ) VALUES (
-      '${ORG}', '${extra.id}', '${staff}', '${SERVICE}', 'Gost', '060',
-      now() + interval '2 days', now() + interval '2 days 30 min', 'Šišanje', 1000, 30, 'confirmed'
-    );
-  `);
-  await assert.rejects(asAdmin((client, ctx) => deleteLocation(client, ctx, extra.id)), /zakazan/);
+  return created.id;
+}
+
+async function addAppointment(locationId: string, staffId: string, offset: string): Promise<string> {
+  const res = await getPool().query<{ id: string }>(
+    `INSERT INTO appointments (
+       organization_id, location_id, staff_id, service_id, guest_name, guest_phone,
+       starts_at, ends_at, service_name_snapshot, price_snapshot, duration_snapshot_min, status
+     ) VALUES ($1, $2, $3, $4, 'Gost', '060', now() + $5::interval, now() + $5::interval + interval '30 min',
+               'Šišanje', 1000, 30, 'confirmed') RETURNING id`,
+    [ORG, locationId, staffId, SERVICE, offset],
+  );
+  return res.rows[0].id;
+}
+
+test('izmena objekta ne dira arhivu', async () => {
+  const id = await newLocation('Za izmenu');
+  await asAdmin((client, ctx) => archiveLocation(client, ctx, id));
+  await asAdmin((client, ctx) =>
+    updateLocation(client, ctx, {
+      locationId: id, name: 'Izmenjen', address: null, city: null, phone: null, email: null, slotStepMin: 15, sortOrder: 3, hours: [],
+    }),
+  );
+  const detail = await asAdmin((client, ctx) => getLocation(client, ctx, id));
+  assert.equal(detail?.name, 'Izmenjen');
+  assert.equal(detail?.isActive, false);
+});
+
+test('arhiviranje čuva stare termine i cene; objekat može da se vrati', async () => {
+  const id = await newLocation('Za arhivu');
+  const staff = testId();
+  await getPool().query(`INSERT INTO staff (id, organization_id, display_name) VALUES ($1, $2, 'Mira')`, [staff, ORG]);
+  await getPool().query('INSERT INTO staff_locations (staff_id, location_id) VALUES ($1, $2)', [staff, id]);
+  const past = await addAppointment(id, staff, '-2 days');
+
+  const result = await asAdmin((client, ctx) => archiveLocation(client, ctx, id));
+  assert.deepEqual(result.staffWithoutOther, ['Mira']);
+  assert.equal((await asAdmin((client, ctx) => getLocation(client, ctx, id)))?.isActive, false);
+  assert.equal((await getPool().query('SELECT 1 FROM appointments WHERE id = $1', [past])).rowCount, 1);
+  assert.equal((await getPool().query('SELECT 1 FROM location_services WHERE location_id = $1', [id])).rowCount, 1);
+
+  await asAdmin((client, ctx) => restoreLocation(client, ctx, id));
+  assert.equal((await asAdmin((client, ctx) => getLocation(client, ctx, id)))?.isActive, true);
+  await assert.rejects(asAdmin((client, ctx) => restoreLocation(client, ctx, id)), /nije u arhivi/);
+  const audit = await getPool().query<{ action: string }>(
+    `SELECT action FROM audit_log WHERE organization_id = $1 AND object_id = $2 AND object_type = 'location'`,
+    [ORG, id],
+  );
+  assert.ok(audit.rows.some((r) => r.action === 'locations.archive'));
+  assert.ok(audit.rows.some((r) => r.action === 'locations.restore'));
+});
+
+test('objekat sa predstojećim terminom ne može u arhivu', async () => {
+  const id = await newLocation('Sa terminom');
+  const staff = testId();
+  await getPool().query(`INSERT INTO staff (id, organization_id, display_name) VALUES ($1, $2, 'Radnik')`, [staff, ORG]);
+  await addAppointment(id, staff, '2 days');
+  await assert.rejects(asAdmin((client, ctx) => archiveLocation(client, ctx, id)), /zakazanih termina: 1/);
+  assert.equal((await asAdmin((client, ctx) => loadLocationUsage(client, ctx, id))).upcoming, 1);
+  assert.equal((await asAdmin((client, ctx) => getLocation(client, ctx, id)))?.isActive, true);
+});
+
+test('poslednji aktivan objekat ne može u arhivu, ni kad se dva arhiviraju istovremeno', async () => {
+  const org = testId();
+  const [a, b] = [testId(), testId()];
+  await getPool().query(`INSERT INTO organizations (id, name, slug) VALUES ($1, 'Trka', $2)`, [org, `tr-${org.slice(0, 8)}`]);
+  try {
+    await getPool().query(`INSERT INTO locations (id, organization_id, name) VALUES ($1, $3, 'A'), ($2, $3, 'B')`, [a, b, org]);
+    const archive = (id: string) =>
+      withTenant(org, async (client) => {
+        const ctx = await loadAdminContext(client, { ...session(), activeOrganizationId: org });
+        if (!ctx) throw new Error('nema salona');
+        return archiveLocation(client, ctx, id);
+      });
+    const results = await Promise.allSettled([archive(a), archive(b)]);
+    assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+    const active = await getPool().query('SELECT 1 FROM locations WHERE organization_id = $1 AND is_active', [org]);
+    assert.equal(active.rowCount, 1);
+  } finally {
+    await getPool().query('DELETE FROM organizations WHERE id = $1', [org]);
+  }
 });
