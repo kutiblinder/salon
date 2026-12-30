@@ -15,7 +15,7 @@ export interface SalonAccount {
 }
 
 export type CreateAccountResult =
-  | { kind: 'created'; email: string; password: string; role: SalonRole }
+  | { kind: 'created' | 'reset'; email: string; password: string; role: SalonRole }
   | { kind: 'linked'; email: string; role: SalonRole };
 
 export function parseSalonRole(raw: unknown): SalonRole | null {

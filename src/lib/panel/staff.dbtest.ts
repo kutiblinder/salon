@@ -87,7 +87,7 @@ test('vlasnik pravi zaposlenog sa lokacijom i uslugom; audit', async () => {
   assert.equal(detail.title, 'Barber');
   assert.deepEqual(detail.locationIds.sort(), [LOC_A, LOC_B].sort());
   assert.equal(detail.services[0].durationOverrideMin, 45);
-  const audit = await getPool().query(`SELECT action FROM audit_log WHERE object_id = $1`, [created.id]);
+  const audit = await getPool().query(`SELECT action FROM audit_log WHERE object_id = $1 AND organization_id = $2`, [created.id, ORG]);
   assert.ok(audit.rows.some((r) => r.action === 'staff.create'));
 });
 
@@ -151,8 +151,8 @@ test('nalog: novi email dobija lozinku; isti email u salonu se veze', async () =
   ]);
   assert.equal(user.rows[0].email, 'darko@test.rs');
   const loginAudit = await getPool().query<{ new_value: { password?: string; linkedExisting: boolean } }>(
-    `SELECT new_value FROM audit_log WHERE action = 'staff.login.create' AND object_id = $1`,
-    [created.id],
+    `SELECT new_value FROM audit_log WHERE action = 'staff.login.create' AND object_id = $1 AND organization_id = $2`,
+    [created.id, ORG],
   );
   assert.equal(loginAudit.rows[0].new_value.password, undefined);
   assert.equal(loginAudit.rows[0].new_value.linkedExisting, false);
@@ -182,7 +182,8 @@ test('nalog: novi email dobija lozinku; isti email u salonu se veze', async () =
   const linked = await asUser(OWNER_USER, (client, ctx) =>
     createStaffLogin(client, ctx, { staffId: other.id, email: 'klijent@test.rs', password: null }),
   );
-  assert.equal(linked.kind, 'linked');
+  // Klijent se sam registrovao (email nepotvrdjen): dobija novu lozinku
+  assert.equal(linked.kind, 'reset');
   const membership = await getPool().query(
     `SELECT role FROM memberships WHERE user_id = $1 AND role = 'staff'`,
     [clientUser],

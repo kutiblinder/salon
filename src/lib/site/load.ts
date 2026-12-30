@@ -145,8 +145,8 @@ export async function loadSiteGallery(client: PoolClient, organizationId: string
 }
 
 export async function loadBookingCatalog(client: PoolClient, organizationId: string): Promise<BookingCatalog> {
-  const locations = await client.query<{ id: string; name: string }>(
-    `SELECT id, name FROM locations WHERE organization_id = $1 AND is_active ORDER BY sort_order, name`,
+  const locations = await client.query<{ id: string; name: string; timezone: string }>(
+    `SELECT id, name, timezone FROM locations WHERE organization_id = $1 AND is_active ORDER BY sort_order, name`,
     [organizationId],
   );
   const offers = await loadSiteOffers(client, organizationId);

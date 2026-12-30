@@ -12,9 +12,14 @@ export function AccountForm() {
 
   return (
     <div className="space-y-4">
-      {state?.ok && state.data.kind === 'created' && (
+      {state?.ok && state.data.kind !== 'linked' && (
         <section className="rounded-lg border border-amber-300 bg-amber-50 p-4">
-          <h2 className="font-medium">Nalog je napravljen</h2>
+          <h2 className="font-medium">{state.data.kind === 'reset' ? 'Uloga je dodata, lozinka je nova' : 'Nalog je napravljen'}</h2>
+          {state.data.kind === 'reset' && (
+            <p className="mt-1 text-sm">
+              Email je već bio registrovan, ali nije potvrđen. Zato je stara lozinka poništena, a nalog odjavljen.
+            </p>
+          )}
           <p className="mt-1 text-sm">
             {ROLE_LABELS[state.data.role]} · <span className="font-medium">{state.data.email}</span>
           </p>
@@ -42,8 +47,8 @@ export function AccountForm() {
     >
       <h2 className="font-medium">Novi nalog</h2>
       <p className="text-sm text-neutral-600">
-        Prijava je na sajtu tog salona (npr. ateljekosic.rs/prijava). Ako email već postoji u salonu, dodaće se uloga, a
-        lozinka ostaje ista. Ostavite lozinku praznu da je sistem napravi.
+        Prijava je na sajtu tog salona (npr. ateljekosic.rs/prijava). Ako email već postoji u salonu, dodaće se uloga.
+        Klijentu koji se sam registrovao tada se pravi nova lozinka. Ostavite lozinku praznu da je sistem napravi.
       </p>
       <label className="block text-sm font-medium">
         Ime

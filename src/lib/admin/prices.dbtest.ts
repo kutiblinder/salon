@@ -84,7 +84,7 @@ test('admin pravi uslugu sa cenom po lokaciji; audit', async () => {
   assert.equal(detail.name, 'Fade');
   assert.equal(detail.offers.length, 1);
   assert.equal(Number(detail.offers[0].price), 1800);
-  const audit = await getPool().query(`SELECT action FROM audit_log WHERE object_id = $1`, [created.id]);
+  const audit = await getPool().query(`SELECT action FROM audit_log WHERE object_id = $1 AND organization_id = $2`, [created.id, ORG]);
   assert.ok(audit.rows.some((r) => r.action === 'services.create'));
 });
 

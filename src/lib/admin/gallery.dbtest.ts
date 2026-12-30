@@ -81,7 +81,7 @@ test('admin dodaje sliku; fajl je WebP; audit', async () => {
   const stored = await getObject(`${ORG}/${created.mediaId}.webp`);
   assert.ok(stored && stored.length > 0);
   assert.equal(stored.toString('ascii', 0, 4), 'RIFF');
-  const audit = await getPool().query(`SELECT action FROM audit_log WHERE object_id = $1`, [created.id]);
+  const audit = await getPool().query(`SELECT action FROM audit_log WHERE object_id = $1 AND organization_id = $2`, [created.id, ORG]);
   assert.ok(audit.rows.some((r) => r.action === 'gallery.create'));
 });
 

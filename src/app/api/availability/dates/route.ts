@@ -1,12 +1,12 @@
 import { withTenant } from '@/lib/db';
 import { isId } from '@/lib/ids';
+import { isDate } from '@/lib/panel/schedule';
 import { resolveTenantByHost } from '@/lib/tenant';
 import { addDays } from '@/lib/availability/time';
 import { getOpenDates } from '@/lib/availability/load';
 
 export const dynamic = 'force-dynamic';
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_SPAN_DAYS = 62;
 
 /**
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
   if (!isId(locationId) || !isId(serviceId) || (staffId !== null && !isId(staffId))) {
     return Response.json({ error: 'invalid_id' }, { status: 400 });
   }
-  if (!DATE.test(from) || !DATE.test(to) || to < from) {
+  if (!isDate(from) || !isDate(to) || to < from) {
     return Response.json({ error: 'invalid_date' }, { status: 400 });
   }
   if (to > addDays(from, MAX_SPAN_DAYS)) {

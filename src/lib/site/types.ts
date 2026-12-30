@@ -45,7 +45,7 @@ export interface SiteGalleryItem {
 }
 
 export interface BookingCatalog {
-  locations: { id: string; name: string }[];
+  locations: { id: string; name: string; timezone: string }[];
   offers: SiteOffer[];
   staff: { id: string; name: string; locationId: string; serviceId: string }[];
 }

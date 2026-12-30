@@ -56,7 +56,6 @@ export default async function BookingPage({
             catalog={catalog}
             initialLocationId={q.locationId}
             initialServiceId={q.serviceId}
-            guestConfirmEmail={salon.guestConfirmEmail}
             client={
               session?.realm.kind === 'salon'
                 ? { name: session.user.name, email: session.user.email, phone: session.user.phone }

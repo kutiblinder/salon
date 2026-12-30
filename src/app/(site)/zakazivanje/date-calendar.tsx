@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addDays, weekdayMonday0 } from '@/lib/availability/time';
+import { addDays, localDateOf, weekdayMonday0 } from '@/lib/availability/time';
 
 const WEEKDAYS = ['P', 'U', 'S', 'Č', 'P', 'S', 'N'];
 const MONTHS = [
@@ -51,16 +51,18 @@ export function DateCalendar({
   locationId,
   serviceId,
   staffId,
+  timezone,
   value,
   onChange,
 }: {
   locationId: string;
   serviceId: string;
   staffId: string;
+  timezone: string;
   value: string;
   onChange: (date: string) => void;
 }) {
-  const [month, setMonth] = useState(() => yearMonth(value || new Date().toISOString().slice(0, 10)));
+  const [month, setMonth] = useState(() => yearMonth(value || localDateOf(Date.now(), timezone)));
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const onChangeRef = useRef(onChange);
@@ -98,7 +100,7 @@ export function DateCalendar({
 
   const prevMonth = yearMonth(addDays(monthStart(month), -1));
   const nextMonth = yearMonth(addDays(monthEnd(month), 1));
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateOf(Date.now(), timezone);
   const canPrev = monthEnd(prevMonth) >= today;
   const canNext = monthStart(nextMonth) <= addDays(today, 90);
 

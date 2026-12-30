@@ -7,6 +7,7 @@ import { testId } from '../test-id';
 import type { PoolClient } from 'pg';
 import { getPool, withTenant } from '../db';
 import { loadAdminContext, AdminError, type AdminContext, type PlatformSession } from './core';
+import { hashPassword, verifyPassword } from 'better-auth/crypto';
 import { createSalonAccount, listSalonAccounts } from './accounts';
 
 const ORG = testId();
@@ -108,12 +109,43 @@ test('pravi vlasnika i zaposlenog sa profilom; lozinka nije u auditu', async () 
   }
 });
 
-test('postojeci klijent dobija ulogu; ista uloga se odbija', async () => {
+test('nalog sa nepotvrdjenim emailom: uloga ponistava staru lozinku i sesije', async () => {
+  await getPool().query(
+    `INSERT INTO accounts (account_id, provider_id, user_id, organization_id, password)
+     VALUES ($1::text, 'credential', $1::bigint, $2, $3)`,
+    [CLIENT_USER, ORG, await hashPassword('lozinka-napadaca')],
+  );
+  await getPool().query(
+    `INSERT INTO sessions (token, user_id, organization_id, expires_at)
+     VALUES ($1, $2, $3, now() + interval '1 day')`,
+    [`tok-${CLIENT_USER}`, CLIENT_USER, ORG],
+  );
   const linked = await asAdmin((client, ctx) =>
     createSalonAccount(client, ctx, {
       name: 'Klijent',
       email: 'klijent-acc@test.rs',
       role: 'manager',
+      password: null,
+    }),
+  );
+  assert.equal(linked.kind, 'reset');
+  const account = await getPool().query<{ password: string }>(`SELECT password FROM accounts WHERE user_id = $1`, [
+    CLIENT_USER,
+  ]);
+  assert.equal(account.rowCount, 1);
+  const hash = account.rows[0].password;
+  assert.equal(await verifyPassword({ hash, password: 'lozinka-napadaca' }), false);
+  assert.equal(await verifyPassword({ hash, password: linked.password }), true);
+  const sessions = await getPool().query(`SELECT 1 FROM sessions WHERE user_id = $1`, [CLIENT_USER]);
+  assert.equal(sessions.rowCount, 0);
+});
+
+test('nalog koji vec ima ulogu zadrzava lozinku; ista uloga se odbija', async () => {
+  const linked = await asAdmin((client, ctx) =>
+    createSalonAccount(client, ctx, {
+      name: 'Klijent',
+      email: 'klijent-acc@test.rs',
+      role: 'owner',
       password: 'nece-se-koristiti',
     }),
   );
